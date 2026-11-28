@@ -1,16 +1,16 @@
 import { store } from '../api.js'
 
 export const FUR_OPTIONS = [
-  { id: 'ginger', label: 'Cam tăng động', fill: '#f39649', shade: '#d47024', stripe: '#b24f14', ear: '#f7b2a6' },
-  { id: 'potato', label: 'Khoai tây lông', fill: '#c89b66', shade: '#9e7242', stripe: '#694623', ear: '#d9a482' },
-  { id: 'sphynx', label: 'Trụi nhăn nheo', fill: '#efb9b1', shade: '#d48f87', stripe: '#a6635b', ear: '#f59fa2' },
-  { id: 'cream', label: 'Cục bột', fill: '#f6e4c4', shade: '#dec59a', stripe: '#b59260', ear: '#f5b0a8' },
-  { id: 'gray', label: 'Xám vô tri', fill: '#a2aab5', shade: '#7d8694', stripe: '#565e6b', ear: '#eba7ab' },
-  { id: 'charcoal', label: 'Mèo bóng đêm', fill: '#433d3a', shade: '#2d2826', stripe: '#1e1a18', ear: '#d98a8e' },
-  { id: 'calico', label: 'Tam thể báo', fill: '#f8efe0', shade: '#e2d2ba', stripe: '#3b2d26', ear: '#f5ada8' },
-  { id: 'pink', label: 'Hồng ảo giác', fill: '#f5a3be', shade: '#db7c9c', stripe: '#b85678', ear: '#ffd1df' },
-  { id: 'mint', label: 'Xanh phóng xạ', fill: '#88d8b0', shade: '#5eb88d', stripe: '#3d8f68', ear: '#f6b3b3' },
-  { id: 'sky', label: 'Xanh ngáo', fill: '#8bc4f0', shade: '#61a0d1', stripe: '#3d79ab', ear: '#f5b3bc' },
+  { id: 'ginger', label: 'Cam tăng động', fill: '#db884c', shade: '#b8662f', stripe: '#8a441a', ear: '#e3a396' },
+  { id: 'potato', label: 'Khoai tây lông', fill: '#bf9b6f', shade: '#99764c', stripe: '#694b2b', ear: '#cfa184' },
+  { id: 'sphynx', label: 'Trụi nhăn nheo', fill: '#dfc0b8', shade: '#be958d', stripe: '#946962', ear: '#e39d9f' },
+  { id: 'cream', label: 'Cục bột', fill: '#efe5cf', shade: '#d4c5a5', stripe: '#a6926a', ear: '#e3aba3' },
+  { id: 'gray', label: 'Xám vô tri', fill: '#9aa1a8', shade: '#757d85', stripe: '#505760', ear: '#d9a0a4' },
+  { id: 'charcoal', label: 'Mèo bóng đêm', fill: '#434144', shade: '#2d2b2e', stripe: '#1b191c', ear: '#b87b7e' },
+  { id: 'calico', label: 'Tam thể báo', fill: '#f0eadb', shade: '#d6cbb6', stripe: '#382e29', ear: '#e3a8a3' },
+  { id: 'pink', label: 'Hồng ảo giác', fill: '#dba1b2', shade: '#b8788c', stripe: '#915267', ear: '#ecc4cf' },
+  { id: 'mint', label: 'Xanh phóng xạ', fill: '#8db8a2', shade: '#66947d', stripe: '#446e59', ear: '#deb0ae' },
+  { id: 'sky', label: 'Xanh ngáo', fill: '#8daec7', shade: '#6588a6', stripe: '#426380', ear: '#deb0b8' },
 ]
 
 export const PATTERN_OPTIONS = [

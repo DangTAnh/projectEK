@@ -1,7 +1,10 @@
 import React, { useId } from 'react'
 import { FUR_MAP, normalizeAvatar } from '../utils/catAvatar.js'
 
-const INK = '#181210'
+const INK = '#191514'
+const SCLERA = '#fbf8f0'
+const BAG = '#5c4a52'
+const CAVITY = '#5c1420'
 
 /* Back layer for wrap-around hats (In-Bread Toast & Cone of Shame) */
 function CatHatBack({ hat }) {
@@ -9,22 +12,22 @@ function CatHatBack({ hat }) {
     return (
       <g>
         <path
-          d="M14 26 C10 10 26 2 58 2 C90 2 106 10 102 26 L104 86 C104 91 98 94 90 94 L26 94 C18 94 12 91 12 86 Z"
-          fill="#c47a32"
+          d="M15 26 C11 11 27 3 58 3 C89 3 105 11 101 26 L102 85 C102 89 97 92 89 92 L27 92 C19 92 14 89 14 85 Z"
+          fill="#b87434"
           stroke={INK}
-          strokeWidth="3.6"
+          strokeWidth="2.4"
           strokeLinejoin="round"
         />
         <path
-          d="M20 28 C18 15 30 9 58 9 C86 9 98 15 96 28 L97 82 C97 86 93 88 86 88 L30 88 C23 88 19 86 19 82 Z"
-          fill="#f2d399"
-          stroke="#9e5e20"
-          strokeWidth="2"
+          d="M21 28 C19 16 31 9 58 9 C85 9 97 16 95 28 L96 81 C96 85 92 87 86 87 L30 87 C24 87 20 85 20 81 Z"
+          fill="#ead19d"
+          stroke="#8c5420"
+          strokeWidth="1.6"
         />
-        <circle cx="28" cy="24" r="2.2" fill="#d9b26f" />
-        <circle cx="88" cy="26" r="2.6" fill="#d9b26f" />
-        <circle cx="86" cy="74" r="2.1" fill="#d9b26f" />
-        <circle cx="28" cy="76" r="2" fill="#d9b26f" />
+        <circle cx="28" cy="23" r="1.8" fill="#cca666" />
+        <circle cx="88" cy="24" r="2.1" fill="#cca666" />
+        <circle cx="87" cy="75" r="1.7" fill="#cca666" />
+        <circle cx="28" cy="77" r="1.6" fill="#cca666" />
       </g>
     )
   }
@@ -32,20 +35,22 @@ function CatHatBack({ hat }) {
     return (
       <g>
         <path
-          d="M2 24 C18 4 98 4 114 24 L92 84 C74 90 42 90 24 84 Z"
-          fill="rgba(218, 240, 255, 0.42)"
+          d="M4 24 C20 6 96 6 112 24 L91 81 C74 87 42 87 25 81 Z"
+          fill="rgba(204, 224, 238, 0.48)"
           stroke={INK}
-          strokeWidth="3.2"
+          strokeWidth="2.3"
           strokeLinejoin="round"
         />
         <path
-          d="M7 28 C28 14 88 14 109 28"
+          d="M9 28 C30 15 86 15 107 28"
           fill="none"
-          stroke="rgba(255,255,255,0.65)"
-          strokeWidth="2.4"
+          stroke="rgba(255, 255, 255, 0.58)"
+          strokeWidth="1.8"
           strokeLinecap="round"
         />
-        <path d="M18 38 L28 74 M98 38 L88 74" stroke="rgba(24,18,16,0.28)" strokeWidth="1.8" strokeDasharray="4 4" />
+        <path d="M18 36 L29 73 M98 36 L87 73" stroke="rgba(25,21,20,0.28)" strokeWidth="1.4" strokeDasharray="3.5 3.5" />
+        <circle cx="22" cy="54" r="1.1" fill={INK} opacity="0.32" />
+        <circle cx="94" cy="54" r="1.1" fill={INK} opacity="0.32" />
       </g>
     )
   }
@@ -56,22 +61,30 @@ function CatFurDetails({ furId, fur }) {
   if (furId === 'potato') {
     return (
       <g>
-        <ellipse cx="35" cy="36" rx="6.5" ry="4" fill={fur.shade} opacity="0.55" />
-        <ellipse cx="79" cy="64" rx="8" ry="5" fill={fur.shade} opacity="0.5" />
-        <circle cx="67" cy="34" r="3" fill={fur.stripe} opacity="0.55" />
-        <circle cx="32" cy="68" r="2.8" fill={fur.stripe} opacity="0.5" />
-        <circle cx="82" cy="40" r="2.2" fill={fur.stripe} opacity="0.55" />
+        <ellipse cx="33" cy="36" rx="5.5" ry="3.3" fill={fur.shade} opacity="0.55" />
+        <ellipse cx="81" cy="64" rx="7" ry="4.2" fill={fur.shade} opacity="0.5" />
+        <circle cx="67" cy="32" r="2.5" fill={fur.stripe} opacity="0.48" />
+        <circle cx="28" cy="68" r="2.2" fill={fur.stripe} opacity="0.45" />
+        <circle cx="83" cy="39" r="1.8" fill={fur.stripe} opacity="0.5" />
+        {/* Oatmeal spud stipples */}
+        <circle cx="38" cy="74" r="1.1" fill={INK} opacity="0.36" />
+        <circle cx="43" cy="77" r="0.9" fill={INK} opacity="0.32" />
+        <circle cx="74" cy="75" r="1.1" fill={INK} opacity="0.36" />
+        <circle cx="52" cy="31" r="1" fill={INK} opacity="0.32" />
       </g>
     )
   }
   if (furId === 'sphynx') {
     return (
-      <g fill="none" stroke={fur.stripe} strokeWidth="2.2" strokeLinecap="round" opacity="0.72">
-        <path d="M44 33 Q58 37 72 33" />
-        <path d="M48 38 Q58 41 68 38" />
-        <path d="M27 65 Q34 69 38 66" />
-        <path d="M89 65 Q82 69 78 66" />
-        <path d="M44 76 Q58 81 72 76" />
+      <g fill="none" stroke={fur.stripe} strokeWidth="1.5" strokeLinecap="round" opacity="0.72">
+        <path d="M44 31 Q57 35 71 31" />
+        <path d="M48 35.5 Q57 38.5 67 35.5" />
+        <path d="M24 63 Q31 67 36 64" />
+        <path d="M25 68 Q30 71 34 69" />
+        <path d="M90 63 Q83 67 78 64" />
+        <path d="M89 68 Q84 71 80 69" />
+        <path d="M42 75 Q57 80 73 75" />
+        <path d="M47 79 Q57 82 68 79" />
       </g>
     )
   }
@@ -81,62 +94,65 @@ function CatFurDetails({ furId, fur }) {
 function CatPattern({ pattern, fur }) {
   if (pattern === 'tabby') {
     return (
-      <g fill="none" stroke={fur.stripe} strokeWidth="3.2" strokeLinecap="round" strokeLinejoin="round" opacity="0.88">
-        <path d="M50 30 L54 39 L58 31 L62 39 L66 30" />
-        <path d="M25 53 Q32 51 36 53" />
-        <path d="M24 59 Q31 58 35 60" />
-        <path d="M91 53 Q84 51 80 53" />
-        <path d="M92 59 Q85 58 81 60" />
+      <g fill="none" stroke={fur.stripe} strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" opacity="0.88">
+        <path d="M49 28 L53 36 L57.5 29 L62 36 L66 28" />
+        <path d="M22 52 Q29 50 33 52" />
+        <path d="M21 58 Q28 57 32 59" />
+        <path d="M92 52 Q85 50 81 52" />
+        <path d="M93 58 Q86 57 82 59" />
+        <path d="M23 73 Q29 72 33 74" />
+        <path d="M91 73 Q85 72 81 74" />
       </g>
     )
   }
   if (pattern === 'tuxedo') {
     return (
       <g>
-        <path d="M35 86 C36 67 45 58 58 58 C71 58 80 67 81 86 Z" fill="#fbf6ee" />
-        <ellipse cx="58" cy="61" rx="15" ry="8.5" fill="#fbf6ee" />
+        <path d="M36 86 C37 68 45 60 57.5 60 C70 60 78 68 79 86 Z" fill="#f5efe2" />
+        <ellipse cx="57.5" cy="63" rx="14" ry="7.5" fill="#f5efe2" />
       </g>
     )
   }
   if (pattern === 'calico') {
     return (
       <g>
-        <path d="M21 28 C33 25 46 31 44 45 C42 54 27 54 20 45 Z" fill="#ee8434" />
-        <path d="M74 26 C87 26 96 36 93 50 C88 55 75 51 73 41 Z" fill="#3a2d28" />
-        <ellipse cx="83" cy="76" rx="12" ry="9" fill="#ee8434" />
+        <path d="M22 25 C34 23 45 30 43 42 C40 50 26 49 20 41 Z" fill="#d67a3e" />
+        <path d="M74 23 C86 23 95 34 91 47 C86 51 74 47 72 38 Z" fill="#382e29" />
+        <ellipse cx="82" cy="76" rx="11" ry="8" fill="#d67a3e" />
+        <circle cx="30" cy="75" r="5.5" fill="#382e29" opacity="0.92" />
       </g>
     )
   }
   if (pattern === 'siamese') {
     return (
-      <g opacity="0.82">
-        <path d="M24 22 L40 31 L27 42 Z" fill="#3c2f29" />
-        <path d="M92 22 L76 31 L89 42 Z" fill="#3c2f29" />
-        <ellipse cx="58" cy="54" rx="22" ry="15" fill="#46362f" opacity="0.55" />
+      <g opacity="0.86">
+        <path d="M22 18 L41 28 L27 36 Z" fill="#3d312b" />
+        <path d="M91 17 L74 28 L87 36 Z" fill="#3d312b" />
+        <ellipse cx="57.5" cy="52" rx="20" ry="13.5" fill="#463730" opacity="0.52" />
       </g>
     )
   }
   if (pattern === 'cow') {
     return (
-      <g fill="#26201d">
-        <ellipse cx="36" cy="40" rx="11" ry="8" transform="rotate(-18 36 40)" />
-        <ellipse cx="80" cy="44" rx="9" ry="12" transform="rotate(14 80 44)" />
-        <ellipse cx="44" cy="76" rx="10" ry="7" />
-        <circle cx="76" cy="74" r="7" />
+      <g fill="#292422">
+        <ellipse cx="34" cy="39" rx="10" ry="7" transform="rotate(-18 34 39)" />
+        <ellipse cx="80" cy="43" rx="8.5" ry="11" transform="rotate(14 80 43)" />
+        <ellipse cx="43" cy="76" rx="9" ry="6" />
+        <circle cx="77" cy="74" r="6.5" />
       </g>
     )
   }
   if (pattern === 'bandaid') {
     return (
       <g>
-        {/* Black-and-purple bruised eye ring */}
-        <ellipse cx="73" cy="49" rx="13" ry="11" fill="#6d438a" opacity="0.52" />
-        {/* Criss-cross comic bandaid on cheek */}
-        <g transform="translate(27 57) rotate(-24)">
-          <rect x="0" y="0" width="19" height="8" rx="3" fill="#f3c79b" stroke={INK} strokeWidth="2.1" />
-          <rect x="6" y="0.5" width="7" height="7" fill="#fae2c8" stroke={INK} strokeWidth="1.2" />
-          <circle cx="3.2" cy="4" r="0.9" fill={INK} />
-          <circle cx="15.8" cy="4" r="0.9" fill={INK} />
+        {/* Bruised purplish eye ring */}
+        <ellipse cx="73" cy="47" rx="12.5" ry="10.5" fill="#6d4c7d" opacity="0.48" />
+        {/* Sketchy Oatmeal comic bandaid on cheek */}
+        <g transform="translate(24 56) rotate(-22)">
+          <rect x="0" y="0" width="17.5" height="7.5" rx="2.6" fill="#e6be94" stroke={INK} strokeWidth="1.9" />
+          <rect x="5.5" y="0.5" width="6.5" height="6.5" fill="#f5dec4" stroke={INK} strokeWidth="1.1" />
+          <circle cx="2.9" cy="3.8" r="0.8" fill={INK} />
+          <circle cx="14.6" cy="3.8" r="0.8" fill={INK} />
         </g>
       </g>
     )
@@ -144,42 +160,49 @@ function CatPattern({ pattern, fur }) {
   return null
 }
 
-/* Stray curly Oatmeal hairs & panic sweat drops rendered ABOVE outline */
+/* Stray Oatmeal curly hairs, belly/flank ticks, & panic sweat drops rendered ABOVE outline */
 function CatSurfaceQuirks({ furId, pattern }) {
   return (
     <>
+      {/* Subtle Oatmeal flank & chub-roll ink ticks */}
+      <g fill="none" stroke={INK} strokeWidth="1.4" strokeLinecap="round" opacity="0.62">
+        <path d="M23 70 Q27 72 30 70" />
+        <path d="M91 69 Q87 71 84 69" />
+        <path d="M52 28 Q57 29.5 62 28" />
+      </g>
+
       {(furId === 'potato' || pattern === 'hairy') && (
-        <g fill="none" stroke={INK} strokeWidth="2" strokeLinecap="round">
-          <path d="M46 27 Q43 18 48 16" />
-          <path d="M68 27 Q73 19 69 15" />
-          <path d="M22 46 Q14 41 16 36" />
-          <path d="M94 48 Q102 44 100 38" />
-          <path d="M21 71 Q14 70 15 65" />
-          <path d="M94 72 Q102 74 100 68" />
-          <path d="M56 32 Q59 27 55 24" />
+        <g fill="none" stroke={INK} strokeWidth="1.6" strokeLinecap="round">
+          <path d="M47 26 Q44 19 49 17" />
+          <path d="M67 26 Q71 19 67 16" />
+          <path d="M22 44 Q15 40 17 35" />
+          <path d="M92 45 Q99 41 97 36" />
+          <path d="M21 69 Q15 68 16 64" />
+          <path d="M93 70 Q99 71 97 66" />
+          <path d="M56 30 Q58 26 55 24" />
         </g>
       )}
       {pattern === 'sweat' && (
         <g>
           <path
-            d="M27 33 C23 39 22 43 26 45 C30 46 32 42 29 37 Z"
-            fill="#66d9ff"
-            stroke={INK}
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M89 35 C86 41 85 45 89 47 C93 48 95 44 92 39 Z"
-            fill="#66d9ff"
-            stroke={INK}
-            strokeWidth="2.2"
-            strokeLinejoin="round"
-          />
-          <path
-            d="M82 26 C80 30 80 33 83 34 C85 35 87 32 85 29 Z"
-            fill="#9ae8ff"
+            d="M27 32 C24 37.5 23 41 26.5 42.5 C29.5 43.5 31.5 40 29 35.5 Z"
+            fill="#74c7e0"
             stroke={INK}
             strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M88 33 C85 38.5 84 42 87.5 43.5 C90.5 44.5 92.5 41 90 36.5 Z"
+            fill="#74c7e0"
+            stroke={INK}
+            strokeWidth="1.8"
+            strokeLinejoin="round"
+          />
+          <path
+            d="M82 24 C80 28 80 30.5 82.5 31.5 C84.5 32.2 86 29.5 84.5 26.8 Z"
+            fill="#9cd8eb"
+            stroke={INK}
+            strokeWidth="1.5"
           />
         </g>
       )}
@@ -187,62 +210,81 @@ function CatSurfaceQuirks({ furId, pattern }) {
   )
 }
 
+function EyeBags({ lx = 42, rx = 73, ly = 56, ry = 56, width = 7.5 }) {
+  return (
+    <g fill="none" stroke={BAG} strokeWidth="1.4" strokeLinecap="round" opacity="0.78">
+      <path d={`M${lx - width} ${ly} Q${lx} ${ly + 4.2} ${lx + width} ${ly - 0.5}`} />
+      <path d={`M${rx - width} ${ry - 0.5} Q${rx} ${ry + 4.2} ${rx + width} ${ry}`} />
+    </g>
+  )
+}
+
 function CatEyes({ eyes, dead, blind }) {
   if (dead) {
     return (
-      <g stroke={INK} strokeWidth="3.5" strokeLinecap="round">
-        <path d="M39 43 L49 53 M49 43 L39 53" />
-        <path d="M67 43 L77 53 M77 43 L67 53" />
+      <g>
+        <EyeBags lx={43} rx={72} ly={54.5} ry={54.5} width={6.5} />
+        <g stroke={INK} strokeWidth="2.6" strokeLinecap="round">
+          <path d="M38 41 L48 51 M47.5 41.5 L38.5 50.5" />
+          <path d="M67 42 L77 51.5 M76.5 41.5 L67.5 51.5" />
+        </g>
       </g>
     )
   }
   if (blind) {
     return (
       <g>
+        {/* Pinched worried brow creases above blindfold */}
+        <path d="M37 36 Q43 38 48 35" fill="none" stroke={INK} strokeWidth="1.5" strokeLinecap="round" />
+        <path d="M67 35 Q72 38 78 36" fill="none" stroke={INK} strokeWidth="1.5" strokeLinecap="round" />
+        {/* Crumpled dark-charcoal cloth blindfold + side knot & ribbon tails */}
         <path
-          d="M25 43 Q58 38 91 43 L89 56 Q58 52 27 56 Z"
-          fill="#2d2420"
+          d="M23 41 Q57.5 37 92 41 L90 54 Q57.5 50 25 54 Z"
+          fill="#2b2524"
           stroke={INK}
-          strokeWidth="3"
+          strokeWidth="2.3"
           strokeLinejoin="round"
         />
-        <path d="M89 47 L102 42 M89 52 L101 56" stroke="#2d2420" strokeWidth="4.2" strokeLinecap="round" />
-        <path d="M89 47 L102 42 M89 52 L101 56" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M31 45 Q47 43 62 45.5 M52 49 Q71 47 85 49" fill="none" stroke="#4a413f" strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M90 46 L104 40 L102 45 L91 48 Z" fill="#2b2524" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+        <path d="M90 49 L103 55 L99 57 L89 51 Z" fill="#2b2524" stroke={INK} strokeWidth="1.8" strokeLinejoin="round" />
+        <circle cx="90" cy="47.5" r="2.8" fill="#3a3230" stroke={INK} strokeWidth="1.8" />
       </g>
     )
   }
   if (eyes === 'lasers') {
     return (
       <g>
-        {/* Twin glowing cartoon laser beams shooting out of eyes */}
-        <path d="M42 48 L-8 38 L-8 49 Z" fill="#ff3b30" opacity="0.88" />
-        <path d="M42 48 L-8 42 L-8 46 Z" fill="#fff2a6" />
-        <path d="M74 48 L124 38 L124 49 Z" fill="#ff3b30" opacity="0.88" />
-        <path d="M74 48 L124 42 L124 46 Z" fill="#fff2a6" />
-        <circle cx="43" cy="48" r="8" fill="#ff453a" stroke={INK} strokeWidth="3" />
-        <circle cx="73" cy="48" r="8" fill="#ff453a" stroke={INK} strokeWidth="3" />
-        <circle cx="43" cy="48" r="3.4" fill="#fff6bd" />
-        <circle cx="73" cy="48" r="3.4" fill="#fff6bd" />
+        <EyeBags lx={43} rx={72} ly={56.5} ry={56.5} width={7} />
+        <path d="M42 46 L-8 36 L-8 48 Z" fill="#e83b32" opacity="0.9" />
+        <path d="M42 46 L-8 40 L-8 44.5 Z" fill="#fff099" />
+        <path d="M73 46 L124 36 L124 48 Z" fill="#e83b32" opacity="0.9" />
+        <path d="M73 46 L124 40 L124 44.5 Z" fill="#fff099" />
+        <ellipse cx="43" cy="46" rx="8.2" ry="7.4" fill="#d9423a" stroke={INK} strokeWidth="2.3" />
+        <ellipse cx="72" cy="46" rx="8.2" ry="7.4" fill="#d9423a" stroke={INK} strokeWidth="2.3" />
+        <circle cx="43" cy="46" r="3.2" fill="#fff099" />
+        <circle cx="72" cy="46" r="3.2" fill="#fff099" />
       </g>
     )
   }
   if (eyes === 'spiral') {
     return (
       <g>
-        <circle cx="43" cy="48" r="9" fill="#fffdf8" stroke={INK} strokeWidth="3" />
-        <circle cx="73" cy="48" r="9" fill="#fffdf8" stroke={INK} strokeWidth="3" />
+        <EyeBags lx={43} rx={72} ly={56.5} ry={56.5} width={7.2} />
+        <ellipse cx="43" cy="46" rx="9" ry="8.4" fill={SCLERA} stroke={INK} strokeWidth="2.2" />
+        <ellipse cx="72" cy="46" rx="9" ry="8.4" fill={SCLERA} stroke={INK} strokeWidth="2.2" />
         <path
-          d="M43 48 C43 46 46 46 46 48 C46 51 40 52 39 48 C38 44 45 42 48 46"
+          d="M43 46 C43 44.2 45.8 44.2 45.8 46 C45.8 49 40.2 49.5 39.5 46 C38.8 41.8 45.5 39.8 48.2 44.2"
           fill="none"
           stroke={INK}
-          strokeWidth="2.2"
+          strokeWidth="1.8"
           strokeLinecap="round"
         />
         <path
-          d="M73 48 C73 46 76 46 76 48 C76 51 70 52 69 48 C68 44 75 42 78 46"
+          d="M72 46 C72 44.2 74.8 44.2 74.8 46 C74.8 49 69.2 49.5 68.5 46 C67.8 41.8 74.5 39.8 77.2 44.2"
           fill="none"
           stroke={INK}
-          strokeWidth="2.2"
+          strokeWidth="1.8"
           strokeLinecap="round"
         />
       </g>
@@ -251,74 +293,93 @@ function CatEyes({ eyes, dead, blind }) {
   if (eyes === 'wide') {
     return (
       <g>
-        {/* Huge bloodshot manic panic eyes */}
-        <circle cx="42" cy="47" r="10.4" fill="#fffdf8" stroke={INK} strokeWidth="3" />
-        <circle cx="74" cy="47" r="10.4" fill="#fffdf8" stroke={INK} strokeWidth="3" />
-        <path d="M33 44 L37 46 M34 52 L38 50 M83 43 L79 45 M82 52 L78 50" stroke="#e5484d" strokeWidth="1.6" strokeLinecap="round" />
-        <circle cx="42" cy="47" r="2.3" fill={INK} />
-        <circle cx="74" cy="47" r="2.3" fill={INK} />
+        {/* Double under-eye bags + bloodshot huge bulging ovals */}
+        <EyeBags lx={42} rx={73} ly={57} ry={57} width={8} />
+        <path d="M36 59.5 Q42 62.5 48 59.5 M67 59.5 Q73 62.5 79 59.5" fill="none" stroke={BAG} strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
+        <ellipse cx="42" cy="46" rx="10.2" ry="9.5" fill={SCLERA} stroke={INK} strokeWidth="2.3" />
+        <ellipse cx="73" cy="46" rx="10.2" ry="9.5" fill={SCLERA} stroke={INK} strokeWidth="2.3" />
+        <path d="M32.5 43 L37 45 M33.5 51 L37.5 49 M82.5 42.5 L78 44.5 M81.5 51 L77.5 49" stroke="#c94044" strokeWidth="1.3" strokeLinecap="round" />
+        <circle cx="42" cy="46" r="1.6" fill={INK} />
+        <circle cx="73" cy="46" r="1.6" fill={INK} />
       </g>
     )
   }
   if (eyes === 'angry') {
     return (
       <g>
-        {/* Red rage-vein mark on forehead */}
-        <path d="M54 32 L57 35 L54 38 M62 32 L59 35 L62 38" fill="none" stroke="#e5484d" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
-        <ellipse cx="43" cy="50" rx="8" ry="6.8" fill="#ffe8e8" stroke={INK} strokeWidth="2.8" />
-        <ellipse cx="73" cy="50" rx="8" ry="6.8" fill="#ffe8e8" stroke={INK} strokeWidth="2.8" />
-        <circle cx="46" cy="50" r="2.5" fill={INK} />
-        <circle cx="70" cy="50" r="2.5" fill={INK} />
-        <path d="M33 40 L53 47" stroke={INK} strokeWidth="4" strokeLinecap="round" />
-        <path d="M83 40 L63 47" stroke={INK} strokeWidth="4" strokeLinecap="round" />
+        {/* Forehead rage vein */}
+        <path d="M54 31 L56.5 34 L54 37 M61 31 L58.5 34 L61 37" fill="none" stroke="#c94044" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+        <EyeBags lx={43} rx={72} ly={56.5} ry={56.5} width={7} />
+        <ellipse cx="43" cy="48" rx="8.2" ry="7" fill="#f7e4e2" stroke={INK} strokeWidth="2.2" />
+        <ellipse cx="72" cy="48" rx="8.2" ry="7" fill="#f7e4e2" stroke={INK} strokeWidth="2.2" />
+        <circle cx="46.2" cy="48.5" r="1.8" fill={INK} />
+        <circle cx="68.8" cy="48.5" r="1.8" fill={INK} />
+        {/* Heavy furrowed Oatmeal brows crashing across eyes */}
+        <path d="M33 39 L53 45.5" stroke={INK} strokeWidth="2.9" strokeLinecap="round" />
+        <path d="M82 39 L62 45.5" stroke={INK} strokeWidth="2.9" strokeLinecap="round" />
       </g>
     )
   }
   if (eyes === 'chill') {
     return (
       <g>
-        {/* Heavy 3am Monday eye bags + dead-inside eyes */}
-        <path d="M36 57 Q43 61 51 56" fill="none" stroke="#6c5163" strokeWidth="2.2" strokeLinecap="round" opacity="0.78" />
-        <path d="M65 56 Q73 61 80 57" fill="none" stroke="#6c5163" strokeWidth="2.2" strokeLinecap="round" opacity="0.78" />
-        <ellipse cx="43" cy="50" rx="8" ry="5.5" fill="#fffdf8" stroke={INK} strokeWidth="2.8" />
-        <ellipse cx="73" cy="50" rx="8" ry="5.5" fill="#fffdf8" stroke={INK} strokeWidth="2.8" />
-        <circle cx="43" cy="52" r="2.4" fill={INK} />
-        <circle cx="73" cy="52" r="2.4" fill={INK} />
-        <path d="M33 47 L53 48.5" stroke={INK} strokeWidth="3.8" strokeLinecap="round" />
-        <path d="M63 48.5 L83 47" stroke={INK} strokeWidth="3.8" strokeLinecap="round" />
+        {/* 3am bruised purple-gray under-eye bags */}
+        <path d="M35 55 Q43 60.5 51 55" fill="none" stroke={BAG} strokeWidth="1.7" strokeLinecap="round" opacity="0.88" />
+        <path d="M64 55 Q72 60.5 80 55" fill="none" stroke={BAG} strokeWidth="1.7" strokeLinecap="round" opacity="0.88" />
+        <path d="M37 58 Q43 61.5 49 58" fill="none" stroke={BAG} strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+        <path d="M66 58 Q72 61.5 78 58" fill="none" stroke={BAG} strokeWidth="1.2" strokeLinecap="round" opacity="0.6" />
+        {/* Heavy half-closed droopy eyes */}
+        <path d="M34 46.5 L52 46.5 A9 6.8 0 0 1 34 46.5 Z" fill={SCLERA} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M63 46.5 L81 46.5 A9 6.8 0 0 1 63 46.5 Z" fill={SCLERA} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+        <circle cx="43" cy="49.2" r="1.7" fill={INK} />
+        <circle cx="72" cy="49.2" r="1.7" fill={INK} />
+        <path d="M32.5 46 L53 47" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
+        <path d="M62 47 L82.5 46" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
       </g>
     )
   }
   if (eyes === 'happy') {
     return (
       <g>
-        {/* Fake strained passive-aggressive smile squint + twitch */}
-        <path d="M35 51 Q43 41 51 51" fill="none" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
-        <path d="M65 51 Q73 41 81 51" fill="none" stroke={INK} strokeWidth="3.6" strokeLinecap="round" />
-        <path d="M33 54 L38 53 M83 54 L78 53" stroke={INK} strokeWidth="2" strokeLinecap="round" />
-        <path d="M81 36 L85 33 M82 39 L87 38" stroke="#e5484d" strokeWidth="2" strokeLinecap="round" />
+        {/* Manic strained Oatmeal squint + crowded eye bags + temple stress-twitch */}
+        <EyeBags lx={43} rx={72} ly={53} ry={53} width={7} />
+        <path d="M37 55.5 Q43 58 49 55.5 M66 55.5 Q72 58 78 55.5" fill="none" stroke={BAG} strokeWidth="1.2" strokeLinecap="round" opacity="0.65" />
+        <path d="M34 48.5 Q43 39 52 48.5 Q43 45.5 34 48.5 Z" fill={SCLERA} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M63 48.5 Q72 39 81 48.5 Q72 45.5 63 48.5 Z" fill={SCLERA} stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+        <circle cx="43" cy="45.8" r="1.4" fill={INK} />
+        <circle cx="72" cy="45.8" r="1.4" fill={INK} />
+        <path d="M32 49 L36 48 M33 51.5 L36.5 50.5 M83 49 L79 48 M82 51.5 L78.5 50.5" stroke={INK} strokeWidth="1.4" strokeLinecap="round" />
+        <path d="M81 35 L85 32 M82 38 L87 37" stroke="#c94044" strokeWidth="1.6" strokeLinecap="round" />
       </g>
     )
   }
   if (eyes === 'star') {
     return (
       <g>
-        {/* Greedy $$$ money eyes */}
-        <circle cx="43" cy="48" r="8.8" fill="#e6ffe8" stroke={INK} strokeWidth="2.8" />
-        <circle cx="73" cy="48" r="8.8" fill="#e6ffe8" stroke={INK} strokeWidth="2.8" />
-        <text x="43" y="52.5" textAnchor="middle" fontSize="13.5" fontWeight="900" fill="#1b8a42" stroke={INK} strokeWidth="0.6">$</text>
-        <text x="73" y="52.5" textAnchor="middle" fontSize="13.5" fontWeight="900" fill="#1b8a42" stroke={INK} strokeWidth="0.6">$</text>
+        {/* Crisp vector $ eyes inside bulging pale-mint ovals */}
+        <EyeBags lx={43} rx={72} ly={56.5} ry={56.5} width={7.2} />
+        <ellipse cx="43" cy="46" rx="8.8" ry="8.4" fill="#e7f2e3" stroke={INK} strokeWidth="2.2" />
+        <ellipse cx="72" cy="46" rx="8.8" ry="8.4" fill="#e7f2e3" stroke={INK} strokeWidth="2.2" />
+        <g fill="none" stroke="#2c7a47" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M43 40 V52 M46 42.6 C44.5 41.2 40.5 41.4 40.5 43.7 C40.5 46 46 45.7 46 48.3 C46 50.6 41.5 51 39.8 49.4" />
+          <path d="M72 40 V52 M75 42.6 C73.5 41.2 69.5 41.4 69.5 43.7 C69.5 46 75 45.7 75 48.3 C75 50.6 70.5 51 68.8 49.4" />
+        </g>
       </g>
     )
   }
-  // Classic Oatmeal EXTREME asymmetrical lopsided derp eyes
+  // Classic Oatmeal lopsided bulging derp ovals + tiny pinprick pupils + eye bags
   return (
     <g>
-      <circle cx="42" cy="47.5" r="10" fill="#fffdf8" stroke={INK} strokeWidth="3.1" />
-      <circle cx="74" cy="49" r="6.8" fill="#fffdf8" stroke={INK} strokeWidth="3" />
-      <path d="M33 46 L36 47" stroke="#e5484d" strokeWidth="1.5" strokeLinecap="round" />
-      <circle cx="38.2" cy="45" r="2.7" fill={INK} />
-      <circle cx="77.2" cy="51.2" r="2.4" fill={INK} />
+      <EyeBags lx={41.5} rx={73} ly={56.8} ry={55.5} width={7} />
+      <g transform="rotate(-7 41.5 46)">
+        <ellipse cx="41.5" cy="46" rx="10" ry="9" fill={SCLERA} stroke={INK} strokeWidth="2.2" />
+        <path d="M32.5 45 L35.5 46" stroke="#c94044" strokeWidth="1.3" strokeLinecap="round" />
+      </g>
+      <g transform="rotate(10 73 47.5)">
+        <ellipse cx="73" cy="47.5" rx="7.2" ry="6.6" fill={SCLERA} stroke={INK} strokeWidth="2.2" />
+      </g>
+      <circle cx="38" cy="43.5" r="1.8" fill={INK} />
+      <circle cx="75.8" cy="49.5" r="1.7" fill={INK} />
     </g>
   )
 }
@@ -326,10 +387,10 @@ function CatEyes({ eyes, dead, blind }) {
 function CatMouth({ mouth, dead }) {
   const nose = (
     <path
-      d="M54.5 55 L61.5 55 L58 59 Z"
-      fill="#f48b94"
+      d="M55 53.5 L60.5 53.5 L57.7 56.8 Z"
+      fill="#c9777e"
       stroke={INK}
-      strokeWidth="2.2"
+      strokeWidth="1.7"
       strokeLinejoin="round"
     />
   )
@@ -338,8 +399,14 @@ function CatMouth({ mouth, dead }) {
     return (
       <g>
         {nose}
-        <path d="M49 65 Q58 60 67 65" fill="none" stroke={INK} strokeWidth="2.8" strokeLinecap="round" />
-        <path d="M59 64 C61 75 68 75 66 64" fill="#ff748c" stroke={INK} strokeWidth="2.2" />
+        <path
+          d="M48 63 C49 59 66 59 67 63 C66 69 49 69 48 63 Z"
+          fill={CAVITY}
+          stroke={INK}
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <path d="M59 64 C60 74 68 74 65 63" fill="#e86f83" stroke={INK} strokeWidth="1.9" strokeLinejoin="round" />
       </g>
     )
   }
@@ -348,19 +415,20 @@ function CatMouth({ mouth, dead }) {
     return (
       <g>
         {nose}
-        {/* Rainbow-Ralphing Cat iconic waterfall puke */}
-        <path d="M47 63 C48 59 68 59 69 63 L73 96 L43 96 Z" fill="#ff4b4b" />
-        <path d="M50 63 L66 63 L69 96 L47 96 Z" fill="#ff9e2c" />
-        <path d="M52.5 63 L63.5 63 L65.5 96 L50.5 96 Z" fill="#ffe44d" />
-        <path d="M55 63 L61 63 L62.5 96 L53.5 96 Z" fill="#46d468" />
-        <path d="M57 63 L59.5 63 L60 96 L56.5 96 Z" fill="#4da6ff" />
-        <path d="M47 63 L43 96 M69 63 L73 96" stroke={INK} strokeWidth="2.8" strokeLinecap="round" />
-        {/* Open barfing mouth rim */}
+        {/* Rainbow-Ralphing Cat chunky comic waterfall */}
+        <path d="M47 62 L68 62 L72 93 L43 93 Z" fill="#e34f48" />
+        <path d="M50 62 L65 62 L68.5 93 L46.5 93 Z" fill="#eb9438" />
+        <path d="M52.5 62 L62.5 62 L65 93 L50 93 Z" fill="#ecd452" />
+        <path d="M55 62 L60 62 L61.8 93 L53.2 93 Z" fill="#58b86a" />
+        <path d="M56.8 62 L58.6 62 L59.4 93 L56 93 Z" fill="#5598db" />
+        <path d="M47 62 L43 93 M68 62 L72 93" stroke={INK} strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="40" cy="91" r="1.8" fill="#e34f48" stroke={INK} strokeWidth="1.2" />
+        <circle cx="75" cy="90" r="1.7" fill="#5598db" stroke={INK} strokeWidth="1.2" />
         <path
-          d="M46 64 C47 58 69 58 70 64 C66 67 50 67 46 64 Z"
-          fill="#7a1c28"
+          d="M46 62.5 C47 57.5 68 57.5 69 62.5 C65 65.5 50 65.5 46 62.5 Z"
+          fill={CAVITY}
           stroke={INK}
-          strokeWidth="2.8"
+          strokeWidth="2.2"
           strokeLinejoin="round"
         />
       </g>
@@ -372,22 +440,21 @@ function CatMouth({ mouth, dead }) {
       <g>
         {nose}
         <path
-          d="M46 62 Q58 72 70 62 Q66 74 58 74 Q50 74 46 62 Z"
-          fill="#8c2330"
-          stroke={INK}
-          strokeWidth="2.6"
-          strokeLinejoin="round"
-        />
-        <rect x="52" y="63" width="5" height="4" rx="1" fill="#ffffff" stroke={INK} strokeWidth="1.5" />
-        {/* Giant glossy slobber puddle dripping down */}
-        <path
-          d="M61 67 C63 75 68 85 64 90 C61 93 57 90 58 84 C58.5 78 58 72 58 68 Z"
-          fill="#74dcff"
+          d="M46 61 C50 58 65 58 69 61 C67 71 62 72 57.5 72 C53 72 48 71 46 61 Z"
+          fill={CAVITY}
           stroke={INK}
           strokeWidth="2.2"
           strokeLinejoin="round"
         />
-        <circle cx="62" cy="84" r="1.6" fill="#ffffff" />
+        <path d="M50 60 L52 63.5 L54.5 60.5" fill={SCLERA} stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
+        <path
+          d="M61 65 C63 73 67 84 63.5 89 C60.5 92 57 89 57.8 83 C58.3 77 58 70 58 66 Z"
+          fill="#7fc8db"
+          stroke={INK}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <circle cx="62" cy="83.5" r="1.4" fill="#dff5fa" />
       </g>
     )
   }
@@ -395,24 +462,33 @@ function CatMouth({ mouth, dead }) {
   if (mouth === 'beard') {
     return (
       <g>
+        {/* Shaggy Oatmeal ink-tuft beard framing gaping maroon mouth */}
         <path
-          d="M36 58 C32 71 38 84 47 88 C52 90 55 85 58 89 C61 85 65 90 70 88 C79 84 84 71 80 58 C72 62 64 60 58 60 C52 60 44 62 36 58 Z"
-          fill="#5c4030"
+          d="M36 56 L40 66 L36 74 L43 78 L46 85 L52 82 L57.5 88 L63 82 L69 85 L72 78 L79 74 L75 66 L79 56 C71 60 64 58 57.5 58 C51 58 44 60 36 56 Z"
+          fill="#66564a"
           stroke={INK}
-          strokeWidth="3.1"
+          strokeWidth="2.2"
           strokeLinejoin="round"
         />
-        <path d="M45 69 L47 79 M58 68 L58 81 M71 69 L69 79" stroke="#362218" strokeWidth="2.2" strokeLinecap="round" />
-        {/* Random tiny bone stuck inside the shaggy beard */}
+        <path d="M43 65 L45 77 M51 69 L51 80 M64 69 L64 80 M72 65 L70 77" stroke="#362c25" strokeWidth="1.5" strokeLinecap="round" />
+        {/* Gaping dark-maroon mouth with uneven ragged teeth inside beard */}
+        <path
+          d="M49 62 C52 59 63 59 66 62 C66 70 62 73 57.5 73 C53 73 49 70 49 62 Z"
+          fill={CAVITY}
+          stroke={INK}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
+        <path d="M52 61 L53.5 64.5 L55.5 61 L58 64 L60.5 61 L62.5 64" fill={SCLERA} stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
+        {/* Tiny bone tucked into beard tufts */}
         <g transform="translate(65 73) rotate(22)">
-          <line x1="0" y1="3" x2="11" y2="3" stroke="#faf3e3" strokeWidth="3.4" strokeLinecap="round" />
-          <circle cx="0" cy="1.8" r="2" fill="#faf3e3" stroke={INK} strokeWidth="1.3" />
-          <circle cx="0" cy="4.4" r="2" fill="#faf3e3" stroke={INK} strokeWidth="1.3" />
-          <circle cx="11" cy="1.8" r="2" fill="#faf3e3" stroke={INK} strokeWidth="1.3" />
-          <circle cx="11" cy="4.4" r="2" fill="#faf3e3" stroke={INK} strokeWidth="1.3" />
+          <line x1="0" y1="2.8" x2="10" y2="2.8" stroke="#efe9da" strokeWidth="2.8" strokeLinecap="round" />
+          <circle cx="0" cy="1.6" r="1.7" fill="#efe9da" stroke={INK} strokeWidth="1.1" />
+          <circle cx="0" cy="4" r="1.7" fill="#efe9da" stroke={INK} strokeWidth="1.1" />
+          <circle cx="10" cy="1.6" r="1.7" fill="#efe9da" stroke={INK} strokeWidth="1.1" />
+          <circle cx="10" cy="4" r="1.7" fill="#efe9da" stroke={INK} strokeWidth="1.1" />
         </g>
         {nose}
-        <path d="M53 63 Q58 66 63 63" fill="none" stroke="#f6e4c4" strokeWidth="2.3" strokeLinecap="round" />
       </g>
     )
   }
@@ -420,17 +496,23 @@ function CatMouth({ mouth, dead }) {
   if (mouth === 'blep') {
     return (
       <g>
-        {/* Ridiculously long wiggly sloppy tongue hanging way out */}
+        {/* Floppy lumpy Oatmeal tongue lolling from tiny maroon gap */}
         <path
-          d="M55 62 C55 74 63 82 69 78 C73 75 70 67 63 63 Z"
-          fill="#ff6e88"
+          d="M55 61 C56 72 62 80 68 76 C71.5 73 69 65.5 62.5 61.5 Z"
+          fill="#e86f83"
           stroke={INK}
-          strokeWidth="2.5"
+          strokeWidth="2.1"
           strokeLinejoin="round"
         />
-        <path d="M59 66 Q63 72 66 74" fill="none" stroke="#c93b56" strokeWidth="1.8" strokeLinecap="round" />
+        <path d="M59 65 Q62.5 70 65 72" fill="none" stroke="#b8485c" strokeWidth="1.4" strokeLinecap="round" />
         {nose}
-        <path d="M49 62 Q54 66 58 61 Q62 66 67 62" fill="none" stroke={INK} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+        <path
+          d="M49 61 C52 59 63 59 66 61 C64 64 51 64 49 61 Z"
+          fill={CAVITY}
+          stroke={INK}
+          strokeWidth="2"
+          strokeLinejoin="round"
+        />
       </g>
     )
   }
@@ -439,11 +521,17 @@ function CatMouth({ mouth, dead }) {
     return (
       <g>
         {nose}
-        {/* Crooked hillbilly snaggletooth grin */}
-        <path d="M46 62 Q58 68 70 61" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" />
-        <path d="M49 63 L51 72 L55 64 Z" fill="#fffdf2" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
-        <rect x="57" y="64" width="4.5" height="4.8" rx="0.8" fill="#fffdf2" stroke={INK} strokeWidth="1.8" />
-        <path d="M67 62 L65 70 L62 64 Z" fill="#fffdf2" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+        {/* Wide crooked open snarl with jagged snaggle-teeth + fangs */}
+        <path
+          d="M45 62 C51 59 64 59 70 61.5 C68.5 70 62 72 57.5 72 C52 72 46.5 69.5 45 62 Z"
+          fill={CAVITY}
+          stroke={INK}
+          strokeWidth="2.2"
+          strokeLinejoin="round"
+        />
+        <path d="M47.5 61.5 L50 69 L53 61.5 Z" fill={SCLERA} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
+        <path d="M55 61 L56.5 65 L59 61 L61 65 L63 61" fill={SCLERA} stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
+        <path d="M68 61.5 L65.5 68.5 L63 61.5 Z" fill={SCLERA} stroke={INK} strokeWidth="1.4" strokeLinejoin="round" />
       </g>
     )
   }
@@ -452,17 +540,18 @@ function CatMouth({ mouth, dead }) {
     return (
       <g>
         {nose}
-        {/* Unhinged giant screaming mouth with dangling uvula */}
+        {/* Huge arched gaping Oatmeal cavern with jagged teeth + tongue + uvula */}
         <path
-          d="M44 65 C45 58 71 58 72 65 C73 77 65 81 58 81 C51 81 43 77 44 65 Z"
-          fill="#7a1824"
+          d="M44 63 C45 56 70 56 71 63 C72.5 76 65.5 80 57.5 80 C49.5 80 42.5 76 44 63 Z"
+          fill={CAVITY}
           stroke={INK}
-          strokeWidth="3"
+          strokeWidth="2.3"
           strokeLinejoin="round"
         />
-        <path d="M49 62 L51 66 L54 62 L58 66 L62 62 L65 66 L67 62" fill="#ffffff" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
-        <path d="M56 64 C56 70 60 70 60 64" fill="#ff7c8e" stroke={INK} strokeWidth="1.6" />
-        <path d="M49 77 Q58 71 67 77" fill="#ff667e" stroke={INK} strokeWidth="1.8" />
+        <path d="M48 60.5 L50.5 64.5 L53.5 60.5 L57.5 64.5 L61.5 60.5 L64.5 64.5 L67 60.5" fill={SCLERA} stroke={INK} strokeWidth="1.3" strokeLinejoin="round" />
+        <path d="M55.5 62.5 C55.5 68 59.5 68 59.5 62.5" fill="#d96c7d" stroke={INK} strokeWidth="1.3" />
+        <path d="M49 77 Q57.5 71 66 77" fill="#c95768" stroke={INK} strokeWidth="1.5" strokeLinejoin="round" />
+        <path d="M51 78 L53 75.5 L55.5 78.5 M60 78.5 L62.5 75.5 L64.5 78" fill={SCLERA} stroke={INK} strokeWidth="1.1" strokeLinejoin="round" />
       </g>
     )
   }
@@ -471,17 +560,20 @@ function CatMouth({ mouth, dead }) {
     return (
       <g>
         {nose}
-        <path d="M48 64 Q60 68 71 59" fill="none" stroke={INK} strokeWidth="3" strokeLinecap="round" />
-        <path d="M68 57 L73 61" stroke={INK} strokeWidth="2" strokeLinecap="round" />
+        <path d="M48 63 Q60 66 70 58" fill="none" stroke={INK} strokeWidth="2.3" strokeLinecap="round" />
+        <path d="M68.5 56.5 L71.5 60" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
+        <path d="M62 62.5 L64.5 65.2 L66.2 61 Z" fill={SCLERA} stroke={INK} strokeWidth="1.2" strokeLinejoin="round" />
       </g>
     )
   }
 
-  // Unhinged deadpan :3
+  // Deadpan Oatmeal stub-mouth with tiny gap & tooth speck (NOT cute :3)
   return (
     <g>
       {nose}
-      <path d="M49 63 Q54 67 58 61 Q62 67 67 63" fill="none" stroke={INK} strokeWidth="2.9" strokeLinecap="round" strokeLinejoin="round" />
+      <path d="M51 62.5 Q57.5 61 64 62.5" fill="none" stroke={INK} strokeWidth="2.1" strokeLinecap="round" />
+      <ellipse cx="57.5" cy="64" rx="3.4" ry="2.6" fill={CAVITY} stroke={INK} strokeWidth="1.8" />
+      <rect x="56.5" y="61.8" width="2" height="1.8" fill={SCLERA} />
     </g>
   )
 }
@@ -491,13 +583,12 @@ function CatHatFront({ hat, isTower }) {
   if (effectiveHat === 'none' || effectiveHat === 'toast') return null
 
   if (effectiveHat === 'cone') {
-    // Front bottom rim of Cone of Shame curving under the chin
     return (
       <path
-        d="M24 81 Q58 92 92 81"
+        d="M25 78 Q58 88 91 78"
         fill="none"
         stroke={INK}
-        strokeWidth="3.2"
+        strokeWidth="2.3"
         strokeLinecap="round"
       />
     )
@@ -505,57 +596,51 @@ function CatHatFront({ hat, isTower }) {
 
   if (effectiveHat === 'underwear') {
     return (
-      <g>
-        {/* Classic Oatmeal superhero white tighty-whities stretched over the head */}
+      <g transform="rotate(-3 58 24)">
         <path
-          d="M25 27 C28 11 88 11 91 27 L86 34 C76 30 68 35 64 38 L52 38 C48 35 40 30 30 34 Z"
-          fill="#fbfaf6"
-          stroke={INK}
-          strokeWidth="3.1"
-          strokeLinejoin="round"
-        />
-        {/* Striped elastic waistband across forehead */}
-        <path
-          d="M26 24 Q58 19 90 24 L89 29 Q58 24 27 29 Z"
-          fill="#e2e8f0"
+          d="M26 27 C29 12 87 12 90 27 L85 34 C75 30 67 35 63 38 L52 38 C48 35 40 30 31 34 Z"
+          fill="#f2ede0"
           stroke={INK}
           strokeWidth="2.3"
+          strokeLinejoin="round"
         />
-        <path d="M29 26 Q58 21.5 87 26" fill="none" stroke="#e5484d" strokeWidth="1.8" />
-        {/* Classic Y-fly seam */}
-        <path d="M51 28 Q58 34 58 38 M65 28 Q58 34 58 38" fill="none" stroke="#9aa3b2" strokeWidth="1.8" strokeLinecap="round" />
+        <path
+          d="M27 24 Q58 19.5 89 24 L88 28.5 Q58 24 28 28.5 Z"
+          fill="#cfd6de"
+          stroke={INK}
+          strokeWidth="1.8"
+        />
+        <path d="M30 26 Q58 21.8 86 26" fill="none" stroke="#c94448" strokeWidth="1.5" />
+        <path d="M51 28 Q57.5 34 57.5 38 M64 28 Q57.5 34 57.5 38" fill="none" stroke="#9aa0a8" strokeWidth="1.4" strokeLinecap="round" />
       </g>
     )
   }
 
   if (effectiveHat === 'poop') {
     return (
-      <g>
-        {/* Stink squiggles */}
-        <path d="M38 11 Q35 6 39 2 M79 11 Q82 6 78 2" fill="none" stroke="#8ad95b" strokeWidth="2.2" strokeLinecap="round" />
-        {/* 3-tier cartoon brown swirl */}
+      <g transform="rotate(4 58 20)">
+        <path d="M38 11 Q35 6 39 2 M79 11 Q82 6 78 2" fill="none" stroke="#7eb856" strokeWidth="1.8" strokeLinecap="round" />
         <path
-          d="M36 29 C34 22 44 20 58 20 C72 20 82 22 80 29 C76 32 40 32 36 29 Z"
-          fill="#7a4824"
+          d="M36 28 C34 21 44 19 58 19 C72 19 82 21 80 28 C76 31 40 31 36 28 Z"
+          fill="#704526"
           stroke={INK}
-          strokeWidth="3"
+          strokeWidth="2.3"
           strokeLinejoin="round"
         />
         <path
-          d="M42 22 C41 15 49 13 58 13 C67 13 75 15 74 22 Z"
-          fill="#8c542b"
+          d="M42 21 C41 14 49 12 58 12 C67 12 75 14 74 21 Z"
+          fill="#80502c"
           stroke={INK}
-          strokeWidth="2.9"
+          strokeWidth="2.2"
           strokeLinejoin="round"
         />
         <path
-          d="M49 14 C50 8 56 3 61 4 C59 8 66 9 67 14 Z"
-          fill="#9e6033"
+          d="M49 13 C50 7 56 2 61 3 C59 7 66 8 67 13 Z"
+          fill="#915b34"
           stroke={INK}
-          strokeWidth="2.8"
+          strokeWidth="2.1"
           strokeLinejoin="round"
         />
-        <circle cx="51" cy="24" r="1.5" fill="rgba(255,255,255,0.28)" />
       </g>
     )
   }
@@ -563,41 +648,40 @@ function CatHatFront({ hat, isTower }) {
   if (effectiveHat === 'tin') {
     return (
       <g>
-        {/* Crinkled conspiracy-theory tinfoil hat with bent antenna */}
         <path
-          d="M27 30 L42 15 L58 -3 L72 14 L89 30 L74 27 L58 31 L42 27 Z"
-          fill="#cfd6de"
+          d="M28 29 L42 14 L57 -3 L72 14 L88 29 L73 26 L58 30 L42 26 Z"
+          fill="#bcc4cc"
           stroke={INK}
-          strokeWidth="3.1"
+          strokeWidth="2.3"
           strokeLinejoin="round"
         />
-        <path d="M58 -3 L66 -8" stroke={INK} strokeWidth="2.6" strokeLinecap="round" />
-        <circle cx="67" cy="-8.5" r="2.6" fill="#e5edf5" stroke={INK} strokeWidth="2" />
-        <path d="M44 26 L58 4 L69 26 M40 19 L55 15 L71 20" fill="none" stroke="#8591a0" strokeWidth="2" strokeLinejoin="round" />
+        <path d="M57 -3 L66 -7.5" stroke={INK} strokeWidth="2.1" strokeLinecap="round" />
+        <circle cx="67" cy="-8" r="2.2" fill="#d9e0e8" stroke={INK} strokeWidth="1.7" />
+        <path d="M44 25 L57 4 L69 25 M40 18 L55 14 L71 19" fill="none" stroke="#858e99" strokeWidth="1.6" strokeLinejoin="round" />
       </g>
     )
   }
 
   if (effectiveHat === 'taco') {
     return (
-      <g>
-        <path d="M33 28 Q45 11 58 15 Q71 10 83 28 Z" fill="#52b848" stroke={INK} strokeWidth="2.6" strokeLinejoin="round" />
-        <circle cx="47" cy="20" r="3.6" fill="#e5484d" stroke={INK} strokeWidth="1.8" />
-        <circle cx="67" cy="19" r="3.6" fill="#e5484d" stroke={INK} strokeWidth="1.8" />
-        <path d="M29 29 C32 9 84 9 87 29 Z" fill="#f5c654" stroke={INK} strokeWidth="3.2" strokeLinejoin="round" />
-        <circle cx="44" cy="22" r="1.5" fill="#c78b26" />
-        <circle cx="58" cy="17" r="1.5" fill="#c78b26" />
-        <circle cx="72" cy="23" r="1.5" fill="#c78b26" />
+      <g transform="rotate(-4 58 22)">
+        <path d="M33 28 Q45 11 58 15 Q71 10 83 28 Z" fill="#5ca350" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+        <circle cx="47" cy="20" r="3.2" fill="#c94848" stroke={INK} strokeWidth="1.5" />
+        <circle cx="67" cy="19" r="3.2" fill="#c94848" stroke={INK} strokeWidth="1.5" />
+        <path d="M29 29 C32 9 84 9 87 29 Z" fill="#e5b84b" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
+        <circle cx="44" cy="22" r="1.3" fill="#ad802b" />
+        <circle cx="58" cy="17" r="1.3" fill="#ad802b" />
+        <circle cx="72" cy="23" r="1.3" fill="#ad802b" />
       </g>
     )
   }
 
   if (effectiveHat === 'melon') {
     return (
-      <g>
-        <path d="M29 30 C32 8 84 8 87 30 Z" fill="#43a854" stroke={INK} strokeWidth="3.2" strokeLinejoin="round" />
-        <path d="M43 15 Q41 22 42 29 M58 13 L58 29 M73 15 Q75 22 74 29" stroke="#226630" strokeWidth="3.2" strokeLinecap="round" />
-        <path d="M31 29 Q58 25 85 29" fill="none" stroke="#d8f5c4" strokeWidth="2.4" />
+      <g transform="rotate(3 58 22)">
+        <path d="M29 29 C32 8 84 8 87 29 Z" fill="#4b9954" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
+        <path d="M43 14 Q41 21 42 28 M58 12 L58 28 M73 14 Q75 21 74 28" stroke="#295e30" strokeWidth="2.5" strokeLinecap="round" />
+        <path d="M31 28 Q58 24 85 28" fill="none" stroke="#d6ebc4" strokeWidth="2" />
       </g>
     )
   }
@@ -606,15 +690,15 @@ function CatHatFront({ hat, isTower }) {
     return (
       <g transform="rotate(-9 58 22)">
         <path
-          d="M38 29 L35 11 L49 19 L58 6 L67 19 L81 11 L78 29 Z"
-          fill="#f8c846"
+          d="M38 28 L35 11 L49 18 L58 6 L67 18 L81 11 L78 28 Z"
+          fill="#deb548"
           stroke={INK}
-          strokeWidth="3"
+          strokeWidth="2.3"
           strokeLinejoin="round"
         />
-        <circle cx="58" cy="21.5" r="2.6" fill="#e5484d" stroke={INK} strokeWidth="1.4" />
-        <circle cx="46" cy="23.5" r="2" fill="#52b8ff" stroke={INK} strokeWidth="1.3" />
-        <circle cx="70" cy="23.5" r="2" fill="#52b8ff" stroke={INK} strokeWidth="1.3" />
+        <circle cx="58" cy="21" r="2.3" fill="#c94448" stroke={INK} strokeWidth="1.2" />
+        <circle cx="46" cy="23" r="1.8" fill="#5a9ec7" stroke={INK} strokeWidth="1.1" />
+        <circle cx="70" cy="23" r="1.8" fill="#5a9ec7" stroke={INK} strokeWidth="1.1" />
       </g>
     )
   }
@@ -622,11 +706,24 @@ function CatHatFront({ hat, isTower }) {
   if (effectiveHat === 'wizard') {
     return (
       <g>
-        <path d="M25 30 Q58 24 91 30 Q58 34 25 30 Z" fill="#6b4bb8" stroke={INK} strokeWidth="3" strokeLinejoin="round" />
-        <path d="M39 28 L55 1 L79 28 Z" fill="#7c59d1" stroke={INK} strokeWidth="3.2" strokeLinejoin="round" />
-        <circle cx="56" cy="16" r="2.4" fill="#ffd966" />
-        <circle cx="65" cy="22" r="1.8" fill="#ffd966" />
-        <circle cx="49" cy="23" r="1.6" fill="#ffd966" />
+        {/* Alter The Future 3x crooked midnight-indigo wizard hat + buckle + moons & stars */}
+        <path
+          d="M25 29 C36 25 42 23 44 21 L52 -3 C55 -7 60 -5 63 -2 C61 5 64 13 73 22 C80 24 86 25 90 27 C77 31 39 32 25 29 Z"
+          fill="#223259"
+          stroke={INK}
+          strokeWidth="2.4"
+          strokeLinejoin="round"
+        />
+        {/* Subtle lighter rim highlight */}
+        <path d="M29 28 Q58 24 86 26.5" fill="none" stroke="#2c406e" strokeWidth="2" strokeLinecap="round" />
+        {/* Band & tarnished brass buckle */}
+        <path d="M43 22 Q58 19.5 72 22 L73 25.5 Q58 23 42 25.5 Z" fill="#18223d" stroke={INK} strokeWidth="1.5" />
+        <rect x="53.5" y="19.5" width="8.5" height="6.8" rx="1" fill="none" stroke="#9c8442" strokeWidth="2" />
+        <rect x="53.5" y="19.5" width="8.5" height="6.8" rx="1" fill="none" stroke={INK} strokeWidth="0.8" />
+        {/* Tiny crescent moons & 4-point stars */}
+        <path d="M55 6 A2.6 2.6 0 1 0 55 11 A2 2 0 1 1 55 6 Z" fill={SCLERA} />
+        <path d="M62 12 L63 14.2 L65.2 15 L63 15.8 L62 18 L61 15.8 L58.8 15 L61 14.2 Z" fill={SCLERA} />
+        <circle cx="49" cy="15.5" r="1.1" fill={SCLERA} />
       </g>
     )
   }
@@ -634,37 +731,38 @@ function CatHatFront({ hat, isTower }) {
   if (effectiveHat === 'bomb') {
     return (
       <g>
-        <circle cx="58" cy="19" r="12" fill="#2c2725" stroke={INK} strokeWidth="3.1" />
-        <rect x="54" y="5" width="8" height="4.8" rx="1.5" fill="#524a46" stroke={INK} strokeWidth="2.2" />
-        <path d="M58 5 Q64 -2 72 2" fill="none" stroke="#d8b994" strokeWidth="2.6" strokeLinecap="round" />
+        <circle cx="58" cy="18" r="11.5" fill="#323033" stroke={INK} strokeWidth="2.4" />
+        <rect x="54" y="4.5" width="8" height="4.5" rx="1.4" fill="#524d52" stroke={INK} strokeWidth="1.8" />
+        <path d="M58 4.5 Q64 -2 72 2" fill="none" stroke="#c9ae88" strokeWidth="2.1" strokeLinecap="round" />
         <path
           d="M73 -3 L75.5 1.2 L80 0.5 L76.8 4 L79 7.8 L74.5 6 L71 8.5 L72 4.2 L68.5 1.8 L72.5 1.4 Z"
-          fill="#ff5722"
-          stroke="#ffe04d"
-          strokeWidth="1.2"
+          fill="#e85a2a"
+          stroke="#f2d255"
+          strokeWidth="1.1"
         />
-        <circle cx="53.5" cy="16" r="2.6" fill="rgba(255,255,255,0.3)" />
+        <circle cx="53.5" cy="15" r="2.2" fill="rgba(255,255,255,0.24)" />
       </g>
     )
   }
 
   if (effectiveHat === 'party') {
     return (
-      <g>
-        <path d="M40 29 L58 2 L76 29 Z" fill="#ff5e7e" stroke={INK} strokeWidth="3" strokeLinejoin="round" />
-        <circle cx="55" cy="19" r="2.5" fill="#ffe066" />
-        <circle cx="64" cy="24" r="2.2" fill="#6be5ff" />
-        <circle cx="58" cy="2.5" r="4" fill="#ffe066" stroke={INK} strokeWidth="2.2" />
+      <g transform="rotate(6 58 22)">
+        <path d="M40 28 L58 2 L76 28 Z" fill="#d96278" stroke={INK} strokeWidth="2.3" strokeLinejoin="round" />
+        <circle cx="55" cy="18" r="2.2" fill="#e6c865" />
+        <circle cx="64" cy="23" r="1.9" fill="#74bfd6" />
+        <circle cx="58" cy="2.5" r="3.6" fill="#e6c865" stroke={INK} strokeWidth="1.8" />
       </g>
     )
   }
 
   if (effectiveHat === 'beanie') {
     return (
-      <g>
-        <path d="M32 30 C34 11 82 11 84 30 Z" fill="#f25c3b" stroke={INK} strokeWidth="3.2" strokeLinejoin="round" />
-        <rect x="30" y="25" width="56" height="7" rx="3.5" fill="#d94626" stroke={INK} strokeWidth="2.8" />
-        <circle cx="58" cy="11" r="4.5" fill="#f25c3b" stroke={INK} strokeWidth="2.6" />
+      <g transform="rotate(-4 58 24)">
+        <path d="M32 29 C34 11 82 11 84 29 Z" fill="#d95c3f" stroke={INK} strokeWidth="2.3" strokeLinejoin="round" />
+        <rect x="30" y="24" width="56" height="6.8" rx="3" fill="#bd482d" stroke={INK} strokeWidth="2.1" />
+        <path d="M40 24.5 V30 M49 24.5 V30 M58 24.5 V30 M67 24.5 V30 M76 24.5 V30" stroke={INK} strokeWidth="1.2" opacity="0.4" />
+        <circle cx="58" cy="11" r="4" fill="#d95c3f" stroke={INK} strokeWidth="2" />
       </g>
     )
   }
@@ -676,101 +774,94 @@ function CatAccessory({ acc, fur }) {
   if (acc === 'knife') {
     return (
       <g>
-        {/* Cartoon shiny kitchen knife held menacingly by cat's paw! */}
         <path
-          d="M101 58 L103 20 C114 23 118 42 112 58 Z"
-          fill="#e2e8f0"
+          d="M99 57 L101 19 C112 22 116 41 110 57 Z"
+          fill="#cfd6de"
           stroke={INK}
-          strokeWidth="3"
+          strokeWidth="2.3"
           strokeLinejoin="round"
         />
-        <path d="M106 27 L105 53" stroke="#ffffff" strokeWidth="2" strokeLinecap="round" />
-        <rect x="99" y="57" width="13" height="5" rx="1.5" fill="#7c5638" stroke={INK} strokeWidth="2.2" />
-        <rect x="101.5" y="61" width="8" height="17" rx="3" fill="#473225" stroke={INK} strokeWidth="2.5" />
-        {/* Stubby paw gripping knife handle */}
-        <ellipse cx="104" cy="69" rx="7.5" ry="6" fill={fur.fill} stroke={INK} strokeWidth="3" />
+        <path d="M104 26 L103 52" stroke={SCLERA} strokeWidth="1.6" strokeLinecap="round" />
+        <rect x="97" y="56" width="13" height="4.6" rx="1.3" fill="#735238" stroke={INK} strokeWidth="1.8" />
+        <rect x="99.5" y="60" width="7.5" height="16" rx="2.6" fill="#453328" stroke={INK} strokeWidth="2" />
+        {/* Stubby Oatmeal paw gripping knife handle */}
+        <ellipse cx="101.5" cy="68" rx="5.8" ry="4.6" fill={fur.fill} stroke={INK} strokeWidth="2.2" />
       </g>
     )
   }
   if (acc === 'stink') {
     return (
       <g>
-        {/* Cartoon green stink fumes + buzzing flies */}
-        <path d="M6 34 Q1 25 7 18 Q12 11 7 4" fill="none" stroke="#8ad95b" strokeWidth="2.8" strokeLinecap="round" />
-        <path d="M109 36 Q115 27 109 19 Q104 12 110 5" fill="none" stroke="#8ad95b" strokeWidth="2.8" strokeLinecap="round" />
-        {/* Fly 1 */}
-        <ellipse cx="13" cy="13" rx="3.4" ry="2.2" fill="#231f1e" />
-        <ellipse cx="12" cy="10" rx="2.4" ry="1.4" fill="#eaf6ff" stroke={INK} strokeWidth="0.9" />
-        {/* Fly 2 */}
-        <ellipse cx="104" cy="15" rx="3.2" ry="2.1" fill="#231f1e" />
-        <ellipse cx="105" cy="12" rx="2.4" ry="1.4" fill="#eaf6ff" stroke={INK} strokeWidth="0.9" />
-        {/* Fly 3 */}
-        <ellipse cx="111" cy="54" rx="2.8" ry="1.9" fill="#231f1e" />
-        <ellipse cx="112" cy="51.5" rx="2.1" ry="1.2" fill="#eaf6ff" stroke={INK} strokeWidth="0.8" />
+        <path d="M6 34 Q1 25 7 18 Q12 11 7 4" fill="none" stroke="#7eb856" strokeWidth="2.1" strokeLinecap="round" />
+        <path d="M109 36 Q115 27 109 19 Q104 12 110 5" fill="none" stroke="#7eb856" strokeWidth="2.1" strokeLinecap="round" />
+        <ellipse cx="13" cy="13" rx="3" ry="1.9" fill={INK} />
+        <ellipse cx="12" cy="10.2" rx="2.1" ry="1.2" fill="#e6eef5" stroke={INK} strokeWidth="0.9" />
+        <ellipse cx="104" cy="15" rx="2.9" ry="1.9" fill={INK} />
+        <ellipse cx="105" cy="12.2" rx="2.1" ry="1.2" fill="#e6eef5" stroke={INK} strokeWidth="0.9" />
+        <ellipse cx="111" cy="54" rx="2.5" ry="1.7" fill={INK} />
+        <ellipse cx="112" cy="51.6" rx="1.9" ry="1.1" fill="#e6eef5" stroke={INK} strokeWidth="0.8" />
       </g>
     )
   }
   if (acc === 'fish') {
     return (
-      <g transform="translate(66 64) rotate(16)">
-        {/* Half-eaten fish skeleton dangling from mouth */}
-        <line x1="0" y1="6" x2="26" y2="6" stroke="#f6f1e7" strokeWidth="3" strokeLinecap="round" />
-        <line x1="0" y1="6" x2="26" y2="6" stroke={INK} strokeWidth="1.3" />
-        <path d="M8 1 L8 11 M14 1.5 L14 10.5 M20 2.5 L20 9.5" stroke="#f6f1e7" strokeWidth="2.8" strokeLinecap="round" />
-        <path d="M8 1 L8 11 M14 1.5 L14 10.5 M20 2.5 L20 9.5" stroke={INK} strokeWidth="1.2" strokeLinecap="round" />
-        <path d="M25 6 L33 1 L31 6 L33 11 Z" fill="#f6f1e7" stroke={INK} strokeWidth="2" strokeLinejoin="round" />
+      <g transform="translate(65 62) rotate(16)">
+        <line x1="0" y1="6" x2="25" y2="6" stroke="#efe9da" strokeWidth="2.5" strokeLinecap="round" />
+        <line x1="0" y1="6" x2="25" y2="6" stroke={INK} strokeWidth="1.2" />
+        <path d="M8 1.5 L8 10.5 M14 2 L14 10 M19.5 2.8 L19.5 9.2" stroke="#efe9da" strokeWidth="2.3" strokeLinecap="round" />
+        <path d="M8 1.5 L8 10.5 M14 2 L14 10 M19.5 2.8 L19.5 9.2" stroke={INK} strokeWidth="1.1" strokeLinecap="round" />
+        <path d="M24 6 L32 1.2 L30 6 L32 10.8 Z" fill="#efe9da" stroke={INK} strokeWidth="1.7" strokeLinejoin="round" />
       </g>
     )
   }
   if (acc === 'shades') {
     return (
       <g>
-        {/* Pixelated Deal-With-It Thug Life shades */}
         <path
-          d="M27 42 H89 V47 H85 V52 H80 V55 H66 V52 H62 V47 H54 V52 H50 V55 H36 V52 H31 V47 H27 Z"
-          fill="#12100f"
+          d="M27 40 H88 V45 H84 V50 H79 V53 H65 V50 H61 V45 H54 V50 H50 V53 H36 V50 H31 V45 H27 Z"
+          fill={INK}
           stroke={INK}
-          strokeWidth="2"
+          strokeWidth="1.6"
           strokeLinejoin="round"
         />
-        <rect x="34" y="45" width="4" height="3" fill="#ffffff" />
-        <rect x="38" y="48" width="4" height="3" fill="#ffffff" />
-        <rect x="65" y="45" width="4" height="3" fill="#ffffff" />
-        <rect x="69" y="48" width="4" height="3" fill="#ffffff" />
+        <rect x="34" y="43" width="3.8" height="2.8" fill={SCLERA} />
+        <rect x="37.8" y="45.8" width="3.8" height="2.8" fill={SCLERA} />
+        <rect x="64" y="43" width="3.8" height="2.8" fill={SCLERA} />
+        <rect x="67.8" y="45.8" width="3.8" height="2.8" fill={SCLERA} />
       </g>
     )
   }
   if (acc === 'bowtie') {
     return (
       <g>
-        <path d="M58 76 L45 70 L45 82 Z" fill="#e5484d" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
-        <path d="M58 76 L71 70 L71 82 Z" fill="#e5484d" stroke={INK} strokeWidth="2.4" strokeLinejoin="round" />
-        <circle cx="58" cy="76" r="3.4" fill="#ff7452" stroke={INK} strokeWidth="2.2" />
+        <path d="M57.5 75 L45.5 69.5 L45.5 80.5 Z" fill="#c94448" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+        <path d="M57.5 75 L69.5 69.5 L69.5 80.5 Z" fill="#c94448" stroke={INK} strokeWidth="2.1" strokeLinejoin="round" />
+        <circle cx="57.5" cy="75" r="3" fill="#db6553" stroke={INK} strokeWidth="1.9" />
       </g>
     )
   }
   if (acc === 'scarf') {
     return (
       <g>
-        <path d="M31 73 Q58 79 85 73 L87 82 Q58 87 29 82 Z" fill="#e5484d" stroke={INK} strokeWidth="2.8" strokeLinejoin="round" />
-        <path d="M44 76 L43 83 M58 77 L58 85 M72 76 L73 83" stroke="#ffd466" strokeWidth="3" />
+        <path d="M31 72 Q57.5 78 84 72 L86 80 Q57.5 85 29 80 Z" fill="#c94448" stroke={INK} strokeWidth="2.2" strokeLinejoin="round" />
+        <path d="M44 74.5 L43 81 M57.5 75.5 L57.5 82.5 M71 74.5 L72 81" stroke="#e0b858" strokeWidth="2.5" />
       </g>
     )
   }
   if (acc === 'monocle') {
     return (
       <g>
-        <circle cx="74" cy="49" r="10.4" fill="rgba(166, 224, 255, 0.24)" stroke="#f0be4f" strokeWidth="3" />
-        <path d="M84 53 Q88 66 82 77" fill="none" stroke="#f0be4f" strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="72.5" cy="47" r="10.2" fill="rgba(166, 214, 238, 0.22)" stroke="#d6ab49" strokeWidth="2.3" />
+        <path d="M82.5 51 Q86.5 64 80.5 75" fill="none" stroke="#d6ab49" strokeWidth="1.8" strokeLinecap="round" />
       </g>
     )
   }
   if (acc === 'collar') {
     return (
       <g>
-        <path d="M34 74 Q58 80 82 74" fill="none" stroke="#e5484d" strokeWidth="5.5" strokeLinecap="round" />
-        <path d="M34 74 Q58 80 82 74" fill="none" stroke={INK} strokeWidth="1.6" strokeLinecap="round" />
-        <circle cx="58" cy="80" r="4.6" fill="#f8c846" stroke={INK} strokeWidth="2.2" />
+        <path d="M34 73 Q57.5 79 81 73" fill="none" stroke="#c94448" strokeWidth="4.6" strokeLinecap="round" />
+        <path d="M34 73 Q57.5 79 81 73" fill="none" stroke={INK} strokeWidth="1.5" strokeLinecap="round" />
+        <circle cx="57.5" cy="78.5" r="4.1" fill="#deb548" stroke={INK} strokeWidth="1.9" />
       </g>
     )
   }
@@ -794,10 +885,12 @@ export default React.memo(function CatAvatar({
   const width = Math.round(size * 1.24)
   const height = size
 
-  // Lumpy asymmetrical Oatmeal potato-cat silhouette!
+  // Lumpy, slightly asymmetrical Oatmeal bean/pear-loaf silhouette with tiny crown ears
   const bodyPath = cfg.fur === 'potato'
-    ? 'M22 87 C18 67 20 49 27 37 C28 24 37 22 45 27 C54 24 65 24 73 27 C81 21 89 24 90 38 C96 50 98 67 93 87 Z'
-    : 'M22 87 C19 69 20 53 26 42 L21 19 C21 15 25 14 28 17 L44 29 C52 26 64 26 72 29 L88 16 C92 14 95 16 95 20 L90 42 C96 53 97 69 94 87 Z'
+    ? 'M22 86 C17 69 18 46 27 34 C31 27 36 25 43 27 C52 24 64 23 73 27 C80 24 86 27 89 35 C97 48 98 69 92 86 C75 88 40 88 22 86 Z'
+    : 'M23 86 C18 70 19 46 29 33 L26 20 C26 18 28 18 30 20 L40 27 C50 24 65 24 76 27 L86 19 C88 18 90 19 89 22 L84 31 C94 42 97 65 92 86 C75 88 40 88 23 86 Z'
+
+  const pawFill = cfg.pattern === 'tuxedo' ? '#f5efe2' : fur.fill
 
   return (
     <svg
@@ -817,83 +910,84 @@ export default React.memo(function CatAvatar({
       {/* Back layer for wrap-around hats (Toast / Cone of Shame) */}
       <CatHatBack hat={cfg.hat} />
 
-      {/* Ghost halo when dead */}
+      {/* Wobbly tilted ghost halo when dead */}
       {dead && (
         <ellipse
-          cx="58"
-          cy="8"
-          rx="17"
-          ry="4.4"
+          cx="57"
+          cy="9"
+          rx="16"
+          ry="4"
+          transform="rotate(-6 57 9)"
           fill="none"
-          stroke="#f8d86c"
-          strokeWidth="2.8"
+          stroke="#e6c35c"
+          strokeWidth="2.2"
         />
       )}
 
-      {/* Squishy Oatmeal Cat Body */}
+      {/* Curved S-tail tucked behind left rump */}
+      <g>
+        <path
+          d="M21 78 C10 80 6 70 10 61 C12 56 17 55 17 59 C17 62 14 63 14 67 C14 72 18 73 21 72 Z"
+          fill={cfg.pattern === 'siamese' ? '#3d312b' : fur.fill}
+          stroke={INK}
+          strokeWidth="2.3"
+          strokeLinejoin="round"
+        />
+        <path d="M12 69 Q13 73 16 74" fill="none" stroke={INK} strokeWidth="1.3" strokeLinecap="round" opacity="0.55" />
+      </g>
+
+      {/* Lumpy Oatmeal Bean/Loaf Cat Body */}
       <g clipPath={`url(#${clipId})`}>
         <rect x="14" y="10" width="88" height="80" fill={fur.fill} />
-        <path d="M16 73 Q58 83 100 73 L100 94 L16 94 Z" fill={fur.shade} opacity="0.34" />
+        <path d="M16 72 Q58 82 99 72 L99 92 L16 92 Z" fill={fur.shade} opacity="0.32" />
         <CatFurDetails furId={cfg.fur} fur={fur} />
         <CatPattern pattern={cfg.pattern} fur={fur} />
       </g>
 
-      {/* Inner pink ears (hidden for lumpy potato cat) */}
+      {/* Tiny inner ear notches (hidden for lumpy potato cat) */}
       {cfg.fur !== 'potato' && (
         <>
-          <path d="M26 23 L37 31 L29 36 Z" fill={fur.ear} />
-          <path d="M90 23 L79 31 L87 36 Z" fill={fur.ear} />
+          <path d="M29 22 L36 27 L31 30 Z" fill={fur.ear} />
+          <path d="M86 21.5 L79 27 L83.5 30 Z" fill={fur.ear} />
         </>
       )}
 
-      {/* Thick wobbly comic ink outline */}
+      {/* Crisp Oatmeal comic ink contour */}
       <path
         d={bodyPath}
         fill="none"
         stroke={INK}
-        strokeWidth="3.6"
+        strokeWidth="2.4"
         strokeLinecap="round"
         strokeLinejoin="round"
       />
 
-      {/* Stray hairs & panic sweat drops */}
+      {/* Stray hairs, flank ticks & panic sweat drops */}
       <CatSurfaceQuirks furId={cfg.fur} pattern={cfg.pattern} />
 
-      {/* Crooked chaotic whiskers */}
-      <g stroke={INK} strokeWidth="2.3" strokeLinecap="round">
-        <path d="M9 50 L25 53" />
-        <path d="M6 58 L24 58" />
-        <path d="M10 66 L25 63" />
-        <path d="M107 49 L91 53" />
-        <path d="M110 58 L92 58" />
-        <path d="M106 66 L91 63" />
+      {/* Crooked chaotic whiskers (cleared above S-tail) */}
+      <g stroke={INK} strokeWidth="1.6" strokeLinecap="round">
+        <path d="M11 47 L23 50" />
+        <path d="M9 53.5 L22 54" />
+        <path d="M13 59 L23 57.5" />
+        <path d="M104 46.5 L92 50" />
+        <path d="M106 53.5 L93 54" />
+        <path d="M103 59.5 L92 57.5" />
       </g>
 
-      {/* Stubby little paws gripping the nameplate (drawn below rainbow puke so puke splashes over!) */}
+      {/* Tiny stubby Oatmeal paws resting on the nameplate */}
       <g>
-        <path
-          d="M25 90 C24 81 30 78 35 78 C40 78 44 82 43 90 Z"
-          fill={cfg.pattern === 'tuxedo' ? '#fbf6ee' : fur.fill}
-          stroke={INK}
-          strokeWidth="3.2"
-          strokeLinejoin="round"
-        />
-        <path d="M31 82 L31 89 M37 82 L37 89" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />
-        <path
-          d="M73 90 C72 82 76 78 81 78 C86 78 92 81 91 90 Z"
-          fill={cfg.pattern === 'tuxedo' ? '#fbf6ee' : fur.fill}
-          stroke={INK}
-          strokeWidth="3.2"
-          strokeLinejoin="round"
-        />
-        <path d="M79 82 L79 89 M85 82 L85 89" stroke={INK} strokeWidth="1.9" strokeLinecap="round" />
+        <ellipse cx="35" cy="86" rx="4.8" ry="3.6" fill={pawFill} stroke={INK} strokeWidth="2.2" />
+        <path d="M33.5 85.5 L33.5 88.8 M36.5 85.5 L36.5 88.8" stroke={INK} strokeWidth="1.3" strokeLinecap="round" />
+        <ellipse cx="80" cy="86" rx="4.8" ry="3.6" fill={pawFill} stroke={INK} strokeWidth="2.2" />
+        <path d="M78.5 85.5 L78.5 88.8 M81.5 85.5 L81.5 88.8" stroke={INK} strokeWidth="1.3" strokeLinecap="round" />
       </g>
 
-      {/* Expressive unhinged face */}
+      {/* Expressive unhinged Oatmeal face */}
       <CatEyes eyes={cfg.eyes} dead={dead} blind={blind} />
       <CatMouth mouth={cfg.mouth} dead={dead} />
 
-      {/* Hat front & hilarious accessories */}
+      {/* Hat front & accessories */}
       <CatHatFront hat={cfg.hat} isTower={isTower && !dead} />
       <CatAccessory acc={cfg.acc} fur={fur} />
     </svg>
