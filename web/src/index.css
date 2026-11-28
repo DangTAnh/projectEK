@@ -742,14 +742,17 @@ button.leave:hover:not(:disabled) {
   padding-right: 16px;
   border-right: 1px solid var(--line);
 }
-.lobby-players-block { flex: 1 1 auto; align-content: start; min-height: 0; }
-.lobby-desks-col {
+.lobby-block { display: grid; gap: 8px; }
+.lobby-players-block {
   display: flex; flex-direction: column; gap: 8px;
+  flex: 1 1 auto; min-height: 0;
+}
+.lobby-desks-col {
+  display: flex; flex-direction: column; justify-content: flex-start; gap: 10px;
   min-height: 0; height: 100%;
 }
-
-.lobby-block { display: grid; gap: 8px; }
 .lobby-block-head {
+  flex: none;
   display: flex; align-items: center; justify-content: space-between; gap: 8px;
   flex-wrap: wrap;
   font-size: 12px; font-weight: 800; color: var(--muted);
