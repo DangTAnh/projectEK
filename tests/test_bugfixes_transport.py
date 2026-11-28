@@ -344,6 +344,7 @@ def test_rematch_and_return_lobby_flows():
 
     async def flow():
         await room.handle("An", {"action": "vote_desk", "desk": "original"}, ws_a, tok_a)
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
         await room.handle("An", {"action": "start"}, ws_a, tok_a)
         first_game = room.game
         assert first_game is not None
@@ -753,6 +754,7 @@ def test_set_avatar_syncs_in_lobby_and_game_and_validates():
         assert "ignored_field" not in alice_lobby["avatar"]
 
         await room.handle("Alice", {"action": "vote_desk", "desk": "original"}, ws_a, tok_a)
+        await room.handle("Bob", {"action": "toggle_ready"}, ws_b, tok_b)
         await room.handle("Alice", {"action": "start"}, ws_a, tok_a)
         game_view = room._view_for("Bob")
         alice_game = next(p for p in game_view["players"] if p["name"] == "Alice")
@@ -796,9 +798,10 @@ def test_spectator_join_privacy_actions_cap_and_promotion():
     ws_a = StubSocket()
     ws_b = StubSocket()
     tok_a = room.register("An", ws_a)
-    room.register("Binh", ws_b)
+    tok_b = room.register("Binh", ws_b)
 
     async def flow():
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
         await room.handle("An", {"action": "start"}, ws_a, tok_a)
         g = room.game
         assert g is not None
@@ -849,6 +852,8 @@ def test_spectator_join_privacy_actions_cap_and_promotion():
             {"action": "pass_nope"},
             {"action": "play_now", "card_id": "x"},
             {"action": "start"},
+            {"action": "toggle_ready"},
+            {"action": "update_settings", "nope_seconds": 5},
             {"action": "vote_desk", "desk": "original"},
             {"action": "set_avatar", "avatar": {"fur": "ginger"}},
             {"action": "assets_ready"},
@@ -905,6 +910,7 @@ def test_turn_timer_autodraw_reset_and_pause(monkeypatch):
     tok_b = room.register("Binh", ws_b)
 
     async def flow():
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
         await room.handle("An", {"action": "start"}, ws_a, tok_a)
         g = room.game
         assert g is not None
@@ -977,6 +983,7 @@ def test_preload_loading_barrier_and_timeout(monkeypatch):
 
     async def flow():
         await room.handle("An", {"action": "vote_desk", "desk": "original"}, ws_a, tok_a)
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
         await room.handle("An", {"action": "start", "preload": True}, ws_a, tok_a)
         assert room.game is None
         assert room.current_phase() == "loading"
@@ -1032,9 +1039,10 @@ def test_rematch_reallocates_real_code_and_preserves_display_code():
     ws_a = StubSocket()
     ws_b = StubSocket()
     tok_a = room.register("An", ws_a)
-    room.register("Binh", ws_b)
+    tok_b = room.register("Binh", ws_b)
 
     async def flow():
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
         await room.handle("An", {"action": "start"}, ws_a, tok_a)
         assert room.game is not None
         room.game.phase = "ended"
@@ -1149,60 +1157,80 @@ def test_custom_desk_from_scratch_and_preset_play_and_rematch():
         tok_a = await room.join("An", ws_a)
         tok_b = await room.join("Binh", ws_b)
 
-        # Validation: quá ít lá hoặc sai preset bị từ chối
+        # Validation: quá ít lá thường, thiếu bom, hoặc sai preset bị từ chối
         with pytest.raises(GameError, match="tối thiểu"):
             await room.handle("An", {
                 "action": "save_custom_desk",
                 "title": "Quá ít",
-                "counts": {"skip": 2},
+                "counts": {"skip": 2, "explodingkitten": 2},
+            }, ws_a, tok_a)
+        with pytest.raises(GameError, match="bom"):
+            await room.handle("An", {
+                "action": "save_custom_desk",
+                "title": "Thiếu bom",
+                "counts": {"cat": 8, "skip": 4, "defuse": 2},
             }, ws_a, tok_a)
         with pytest.raises(GameError, match="preset"):
             await room.handle("An", {
                 "action": "save_custom_desk",
                 "title": "Sai preset",
                 "preset": "khong-ton-tai",
-                "counts": {"skip": 12},
+                "counts": {"skip": 12, "explodingkitten": 2},
             }, ws_a, tok_a)
 
-        # Tạo custom desk từ trống: cat được gom thành bộ 4 lá cùng biến thể để combo được
+        # Tạo custom desk từ trống: cat được gom thành bộ 4 lá cùng biến thể, giữ nguyên Exploding Kitten
         await room.handle("An", {
             "action": "save_custom_desk",
             "title": "Mèo Hỗn Chiến",
-            "counts": {"cat": 8, "skip": 4, "defuse": 2, "attack2x": 4},
+            "counts": {"cat": 8, "skip": 4, "defuse": 2, "attack2x": 4, "explodingkitten": 3},
         }, ws_a, tok_a)
         custom1 = room.custom_desks["custom:1"]
         assert custom1["title"] == "Mèo Hỗn Chiến"
-        assert custom1["card_count"] == 18
+        assert custom1["card_count"] == 21
+        assert custom1["counts"]["explodingkitten"] == 3
+        assert sum(custom1["cards"]["explodingkitten"].values()) == 3
         assert all(cnt == 4 for cnt in custom1["cards"]["cat"].values())
         assert room.votes["An"] == "custom:1"
 
-        # Tạo custom desk từ preset `original`, thêm 2 lá skip
+        # Non-host không được tạo hoặc xóa custom desk
         orig = desk_detail("original")
         tweaked_counts = dict(orig["counts"])
-        tweaked_counts.pop("explodingkitten", None)
+        tweaked_counts["explodingkitten"] = 5
         tweaked_counts["skip"] = tweaked_counts.get("skip", 0) + 2
-        await room.handle("Binh", {
-            "action": "save_custom_desk",
-            "title": "Original Plus",
-            "preset": "original",
-            "counts": tweaked_counts,
-        }, ws_b, tok_b)
-        custom2 = room.custom_desks["custom:2"]
-        assert custom2["preset"] == "original"
-        assert custom2["counts"]["skip"] == orig["counts"]["skip"] + 2
-        assert room.votes["Binh"] == "custom:2"
-
-        # Người khác không sửa/xóa được custom desk của người tạo
-        with pytest.raises(GameError, match="người tạo"):
+        with pytest.raises(GameError, match="Host"):
+            await room.handle("Binh", {
+                "action": "save_custom_desk",
+                "title": "Binh Forbidden",
+                "preset": "original",
+                "counts": tweaked_counts,
+            }, ws_b, tok_b)
+        with pytest.raises(GameError, match="Host"):
             await room.handle("Binh", {
                 "action": "delete_custom_desk",
                 "id": "custom:1",
             }, ws_b, tok_b)
 
-        # An xóa custom:1, cả Room vote custom:2 rồi bắt đầu với preload -> playing -> rematch
+        # Host tạo custom desk từ preset `original`, thêm 2 lá skip và đặt đúng 5 Exploding Kitten
+        await room.handle("An", {
+            "action": "save_custom_desk",
+            "title": "Original Plus",
+            "preset": "original",
+            "counts": tweaked_counts,
+        }, ws_a, tok_a)
+        custom2 = room.custom_desks["custom:2"]
+        assert custom2["preset"] == "original"
+        assert custom2["counts"]["skip"] == orig["counts"]["skip"] + 2
+        assert custom2["counts"]["explodingkitten"] == 5
+        assert room.votes["An"] == "custom:2"
+
+        # Non-host vẫn có thể vote custom desk của host
+        await room.handle("Binh", {"action": "vote_desk", "desk": "custom:2"}, ws_b, tok_b)
+        assert room.votes["Binh"] == "custom:2"
+
+        # Host xóa custom:1, Binh bấm Sẵn sàng rồi Host bắt đầu với preload -> playing
         await room.handle("An", {"action": "delete_custom_desk", "id": "custom:1"}, ws_a, tok_a)
         assert "custom:1" not in room.custom_desks
-        await room.handle("An", {"action": "vote_desk", "desk": "custom:2"}, ws_a, tok_a)
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
         await room.handle("An", {"action": "start", "preload": True}, ws_a, tok_a)
         assert room.current_phase() == "loading"
         await room.handle("An", {"action": "assets_ready"}, ws_a, tok_a)
@@ -1211,6 +1239,13 @@ def test_custom_desk_from_scratch_and_preset_play_and_rematch():
         assert room.game is not None
         assert room.game.desk_name == "custom:2"
         assert "🃏 Bộ bài: Original Plus" in room.game.log
+        # Chính xác 5 Exploding Kitten trong deck (không auto N-1=1)
+        ek_in_deck = sum(1 for c in room.game.deck.cards if c.type == "explodingkitten")
+        ek_in_hands = sum(
+            1 for p in room.game.players.values() for c in p.hand if c.type == "explodingkitten"
+        )
+        assert ek_in_deck == 5
+        assert ek_in_hands == 0
 
         # Về sảnh vẫn giữ lại custom desk đã tạo để chơi tiếp
         room.game.phase = "ended"
@@ -1221,3 +1256,233 @@ def test_custom_desk_from_scratch_and_preset_play_and_rematch():
         room._cancel_timers()
 
     asyncio.run(flow())
+
+
+def test_custom_desk_manual_bombs_and_initial_hand_size():
+    from server.rooms import build_custom_desk_spec
+
+    # Custom desk chỉ có Imploding Kitten (0 EK, 2 IK) vẫn hợp lệ và giữ đúng số bom
+    spec_ik = build_custom_desk_spec(
+        {
+            "title": "Imploding Only",
+            "counts": {
+                "skip": 10,
+                "attack2x": 6,
+                "defuse": 2,
+                "explodingkitten": 0,
+                "implodingkitten": 2,
+            },
+        },
+        creator="Host",
+        desk_id="custom:ik",
+    )
+    assert "explodingkitten" not in spec_ik["counts"]
+    assert spec_ik["counts"]["implodingkitten"] == 2
+    assert spec_ik["card_count"] == 20
+
+    g_ik = Game(["An", "Binh"], desk="custom:ik", custom_desk=spec_ik, initial_hand_size=6)
+    g_ik.start()
+    assert sum(1 for c in g_ik.deck.cards if c.type == "explodingkitten") == 0
+    assert sum(1 for c in g_ik.deck.cards if c.type == "implodingkitten") == 2
+    assert all(len(p.hand) == 7 for p in g_ik.players.values())  # 6 thường + 1 defuse
+    assert all(
+        c.type not in ("explodingkitten", "implodingkitten")
+        for p in g_ik.players.values()
+        for c in p.hand
+    )
+
+    # Non-custom preset desk vẫn giữ luật N-1 EK như cũ
+    g_preset = Game(["An", "Binh", "Chi"], desk="original", initial_hand_size=3)
+    g_preset.start()
+    assert sum(1 for c in g_preset.deck.cards if c.type == "explodingkitten") == 2
+    assert all(len(p.hand) == 4 for p in g_preset.players.values())  # 3 thường + 1 defuse
+
+
+def test_host_ready_system_and_host_transfer():
+    room = Room("HST1")
+    ws_a = StubSocket()
+    ws_b = StubSocket()
+    ws_c = StubSocket()
+    tok_a = room.register("An", ws_a)
+    tok_b = room.register("Binh", ws_b)
+    tok_c = room.register("Chi", ws_c)
+
+    async def flow():
+        assert room.host == "An"
+        v = room._view_for("An")
+        assert v["host"] == "An"
+        assert v["ready"] == []
+        by_name = {p["name"]: p for p in v["players"]}
+        assert by_name["An"]["is_host"] is True and by_name["An"]["ready"] is True
+        assert by_name["Binh"]["is_host"] is False and by_name["Binh"]["ready"] is False
+        assert by_name["Chi"]["is_host"] is False and by_name["Chi"]["ready"] is False
+
+        # Host không dùng toggle_ready; non-host không được start
+        with pytest.raises(GameError, match="sẵn sàng"):
+            await room.handle("An", {"action": "toggle_ready"}, ws_a, tok_a)
+        with pytest.raises(GameError, match="Host"):
+            await room.handle("Binh", {"action": "start"}, ws_b, tok_b)
+
+        # Chưa đủ mọi người sẵn sàng -> Host không được start
+        with pytest.raises(GameError, match="Sẵn sàng"):
+            await room.handle("An", {"action": "start"}, ws_a, tok_a)
+
+        # Toggle + explicit boolean ready
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
+        assert "Binh" in room.ready
+        with pytest.raises(GameError, match="Sẵn sàng"):
+            await room.handle("An", {"action": "start"}, ws_a, tok_a)
+
+        await room.handle("Chi", {"action": "toggle_ready", "ready": True}, ws_c, tok_c)
+        assert room._view_for("An")["ready"] == ["Binh", "Chi"]
+        with pytest.raises(GameError):
+            await room.handle("Chi", {"action": "toggle_ready", "ready": "yes"}, ws_c, tok_c)
+
+        # Host rời phòng -> Binh được thăng làm Host, bỏ khỏi tập ready
+        await room.handle("An", {"action": "leave"}, ws_a, tok_a)
+        assert room.host == "Binh"
+        assert "Binh" not in room.ready
+        assert room.ready == {"Chi"}
+        v_after = room._view_for("Binh")
+        assert v_after["host"] == "Binh"
+        by_name2 = {p["name"]: p for p in v_after["players"]}
+        assert by_name2["Binh"]["is_host"] is True and by_name2["Binh"]["ready"] is True
+        assert by_name2["Chi"]["is_host"] is False and by_name2["Chi"]["ready"] is True
+
+        # Host mới (Binh) bắt đầu ván khi Chi đã sẵn sàng -> ready bị xóa
+        await room.handle("Binh", {"action": "start"}, ws_b, tok_b)
+        assert room.game is not None
+        assert room.ready == set()
+        assert room._view_for("Binh")["host"] == "Binh"
+
+        # Trong lúc chơi không được toggle_ready
+        with pytest.raises(GameError):
+            await room.handle("Chi", {"action": "toggle_ready"}, ws_c, tok_c)
+
+        # Binh rời trước return_lobby -> Chi về sảnh trở thành Host mới
+        room.game.phase = "ended"
+        room.game.winner = "Chi"
+        room.leave("Binh", ws_b, clear_session=True)
+        await room.handle("Chi", {"action": "return_lobby"}, ws_c, tok_c)
+        assert room.game is None
+        assert room.host == "Chi"
+        assert room.ready == set()
+        room._cancel_timers()
+
+    asyncio.run(flow())
+
+
+def test_host_room_settings_validation_and_runtime_wiring():
+    from server.engine.cards import Card
+    from server.rooms import RoomUnavailableError
+
+    code = client.post("/api/rooms").json()["code"]
+    room = MANAGER.get(code)
+    assert room is not None
+    ws_a = StubSocket()
+    ws_b = StubSocket()
+    tok_a = room.register("An", ws_a)
+    tok_b = room.register("Binh", ws_b)
+
+    async def flow():
+        defaults = room.effective_settings()
+        assert defaults == {
+            "nope_seconds": 2,
+            "turn_seconds": 30,
+            "initial_hand_size": 4,
+            "max_players": 9,
+            "allow_spectators": True,
+        }
+
+        # Non-host bị chặn đổi cài đặt
+        with pytest.raises(GameError, match="Host"):
+            await room.handle("Binh", {"action": "update_settings", "nope_seconds": 5}, ws_b, tok_b)
+
+        # Các giá trị sai bị từ chối và không làm hỏng settings hiện tại
+        for bad in (
+            {"nope_seconds": 0},
+            {"nope_seconds": 16},
+            {"nope_seconds": True},
+            {"turn_seconds": 5},
+            {"turn_seconds": 121},
+            {"initial_hand_size": 2},
+            {"initial_hand_size": 8},
+            {"initial_hand_size": 4.5},
+            {"max_players": 1},
+            {"max_players": 10},
+            {"allow_spectators": "no"},
+            {"nope_seconds": 5, "turn_seconds": 5},  # atomic: toàn bộ bị hủy
+        ):
+            with pytest.raises(GameError):
+                await room.handle("An", {"action": "update_settings", **bad}, ws_a, tok_a)
+        assert room.effective_settings() == defaults
+
+        # Host cập nhật hợp lệ: nope=6s, turn=0 (tắt timer), hand=6, max_players=2, allow_spectators=False
+        await room.handle("An", {
+            "action": "update_settings",
+            "nope_seconds": 6,
+            "turn_seconds": 0,
+            "initial_hand_size": 6,
+            "max_players": 2,
+            "allow_spectators": False,
+        }, ws_a, tok_a)
+
+        updated = room._view_for("Binh")["settings"]
+        assert updated == {
+            "nope_seconds": 6,
+            "turn_seconds": 0,
+            "initial_hand_size": 6,
+            "max_players": 2,
+            "allow_spectators": False,
+        }
+
+        # REST /api/rooms và /api/rooms/{code} phản ánh max_players = 2
+        info = client.get(f"/api/rooms/{code}").json()
+        assert info["max_players"] == 2
+        listing = next(r for r in client.get("/api/rooms").json() if r["code"] == code)
+        assert listing["max_players"] == 2
+
+        # Người thứ 3 bị chặn vào phòng vì max_players=2
+        with pytest.raises(RoomFullError):
+            room.register("Chi", StubSocket())
+
+        # Bắt đầu ván: kiểm tra initial_hand_size=6 (+1 defuse = 7), turn_timer=None, nope duration_ms=6000
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
+        await room.handle("An", {"action": "start"}, ws_a, tok_a)
+        g = room.game
+        assert g is not None
+        assert len(g.players["An"].hand) == 7
+        assert len(g.players["Binh"].hand) == 7
+        assert room._turn_timer_task is None
+        assert room._view_for("An")["turn_timer"] is None
+
+        # Không cho đổi cài đặt khi ván đang chơi
+        with pytest.raises(GameError):
+            await room.handle("An", {"action": "update_settings", "nope_seconds": 3}, ws_a, tok_a)
+
+        # Spectators bị chặn với code SPECTATORS_DISABLED
+        with pytest.raises(RoomUnavailableError) as spec_exc:
+            await room.join("Spec", StubSocket())
+        assert spec_exc.value.code == "SPECTATORS_DISABLED"
+
+        # Kiểm tra cửa sổ Nope dùng nope_seconds=6 (duration_ms=6000)
+        actor = g.order[g.turn_index]
+        tok_actor = tok_a if actor == "An" else tok_b
+        ws_actor = ws_a if actor == "An" else ws_b
+        skip = Card(id="skip.0.settest", type="skip", variant=0)
+        g.players[actor].hand.append(skip)
+        await room.handle(actor, {"action": "play", "card_id": skip.id}, ws_actor, tok_actor)
+        nw = room._view_for(actor)["nope_window"]
+        assert nw is not None
+        assert nw["duration_ms"] == 6000
+        assert 4000 <= nw["remaining_ms"] <= 6000
+
+        room._cancel_timers()
+
+    asyncio.run(flow())
+
+    # Khán giả bị chặn qua WS trả code SPECTATORS_DISABLED
+    with client.websocket_connect(f"/ws/{code}?name=SpecWS") as sws:
+        err = sws.receive_json()
+        assert err["type"] == "error"
+        assert err["code"] == "SPECTATORS_DISABLED"

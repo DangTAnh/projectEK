@@ -31,10 +31,17 @@ class GameError(Exception):
 
 
 class Game:
-    def __init__(self, names: list[str], desk: str = "original", custom_desk: dict | None = None) -> None:
+    def __init__(
+        self,
+        names: list[str],
+        desk: str = "original",
+        custom_desk: dict | None = None,
+        initial_hand_size: int = 4,
+    ) -> None:
         self.names = list(names)
         self.desk_name = desk
         self.custom_desk = copy.deepcopy(custom_desk) if custom_desk is not None else None
+        self.initial_hand_size = max(1, int(initial_hand_size))
         self.players: dict[str, Player] = {n: Player(n) for n in names}
         self.order: list[str] = list(names)  # thứ tự lượt
         self.deck = Deck()
@@ -442,8 +449,8 @@ class Game:
     # ---------- lifecycle ----------
 
     def start(self) -> None:
-        """Chia bài: pool thường xáo -> mỗi người 4; +1 lá cứu/người; thừa về đáy; N-1 bom
-        (N bom nếu deck có Streaking Kitten — cho phép 1 người ôm EK), giữ nguyên Imploding Kitten."""
+        """Chia bài: pool thường xáo -> mỗi người initial_hand_size (mặc định 4); +1 lá cứu/người;
+        thừa về đáy; preset desk tự chia N-1/N EK, custom desk giữ đúng EK + IK đã cấu hình."""
         if self.custom_desk is not None:
             self.deck.load_pool_map(self.custom_desk["cards"])
         else:
@@ -451,7 +458,12 @@ class Game:
         imploding_kittens = [c for c in self.deck.cards if c.type == "implodingkitten"]
         for imp in imploding_kittens:
             imp.faceup = False
-        # original.json chứa sẵn 20 bom + 6 defuse: tách cả hai, bom do engine tự chia
+        custom_exploding = (
+            [c for c in self.deck.cards if c.type == "explodingkitten"]
+            if self.custom_desk is not None
+            else []
+        )
+        # original.json chứa sẵn 20 bom + 6 defuse: tách cả hai, preset desk do engine tự chia EK
         defuses = [c for c in self.deck.cards if c.type == "defuse"]
         has_streaking = any(c.type == "streakingkitten" for c in self.deck.cards)
         self.deck.cards = [c for c in self.deck.cards if c.type not in ("defuse", *BOMBS)]
@@ -464,8 +476,8 @@ class Game:
             rescue_cards = defuses
         self.deck.shuffle()
 
-        for name in self.order:  # mỗi người rút 4 từ pool thường
-            for _ in range(4):
+        for name in self.order:  # mỗi người rút initial_hand_size từ pool thường
+            for _ in range(self.initial_hand_size):
                 card = self.deck.draw_top()
                 if card:
                     self.players[name].hand.append(card)
@@ -479,14 +491,20 @@ class Game:
         for r_card in rescue_cards:  # lá cứu thừa về đáy
             self.deck.insert_bottom(r_card)
 
-        # Streaking Kitten trong pool -> thêm 1 EK (tổng = số người chơi)
-        n_bombs = n if has_streaking else n - 1
-        ek_variants = [0, 1, 2, 3]
-        for _ in range(n_bombs):
-            bomb = Card(id="", type="explodingkitten", variant=random.choice(ek_variants))
-            self.deck.insert(bomb, random.randint(0, self.deck.size()))
-        for imp in imploding_kittens:
-            self.deck.insert(imp, random.randint(0, self.deck.size()))
+        if self.custom_desk is not None:
+            for bomb in custom_exploding:
+                self.deck.insert(bomb, random.randint(0, self.deck.size()))
+            for imp in imploding_kittens:
+                self.deck.insert(imp, random.randint(0, self.deck.size()))
+        else:
+            # Streaking Kitten trong pool -> thêm 1 EK (tổng = số người chơi)
+            n_bombs = n if has_streaking else n - 1
+            ek_variants = [0, 1, 2, 3]
+            for _ in range(n_bombs):
+                bomb = Card(id="", type="explodingkitten", variant=random.choice(ek_variants))
+                self.deck.insert(bomb, random.randint(0, self.deck.size()))
+            for imp in imploding_kittens:
+                self.deck.insert(imp, random.randint(0, self.deck.size()))
 
         # Tower of Power stash: 6 lá thường dưới vương miện
         normals = [c for c in self.deck.cards if c.type not in BOMBS][:6]

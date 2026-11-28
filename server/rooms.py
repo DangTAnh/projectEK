@@ -3,6 +3,7 @@
 import asyncio
 import json
 import logging
+import math
 import os
 from pathlib import Path
 import random
@@ -254,9 +255,6 @@ def build_custom_desk_spec(raw: dict, *, creator: str, desk_id: str) -> dict:
             raise GameError(f"Số lượng thẻ '{ctype}' không hợp lệ") from None
         if cnt < 0 or cnt > MAX_PER_CARD_TYPE:
             raise GameError(f"Số lượng '{ctype}' phải từ 0 đến {MAX_PER_CARD_TYPE}")
-        if ctype == "explodingkitten":
-            # Game.start() tự chèn N-1/N Exploding Kitten theo số người chơi
-            continue
         if cnt == 0:
             continue
         base_vars = (
@@ -267,11 +265,13 @@ def build_custom_desk_spec(raw: dict, *, creator: str, desk_id: str) -> dict:
         cards_map[ctype] = _distribute_card_variants(ctype, cnt, base_vars)
         counts[ctype] = cnt
         grand_total += cnt
-        if ctype != "implodingkitten":
+        if ctype not in ("explodingkitten", "implodingkitten"):
             non_bomb_total += cnt
 
     if non_bomb_total < MIN_CUSTOM_NONBOMB_CARDS:
         raise GameError(f"Bộ bài cần tối thiểu {MIN_CUSTOM_NONBOMB_CARDS} lá thường")
+    if counts.get("explodingkitten", 0) + counts.get("implodingkitten", 0) < 1:
+        raise GameError("Bộ bài cần tối thiểu 1 lá bom (Exploding Kitten hoặc Imploding Kitten)")
     if grand_total > MAX_CUSTOM_CARD_TOTAL:
         raise GameError(f"Bộ bài không được vượt quá {MAX_CUSTOM_CARD_TOTAL} lá")
 
@@ -350,6 +350,9 @@ class Room:
         self.custom_desks: dict[str, dict] = {}  # id -> custom desk spec trong phòng
         self._custom_desk_seq: int = 0
         self.avatars: dict[str, dict[str, str]] = {}  # name -> cấu hình mèo tuỳ chỉnh
+        self.host: str | None = None
+        self.ready: set[str] = set()
+        self._settings_overrides: dict = {}
         self.game: Game | None = None
         self.conns: dict[str, WebSocket] = {}  # name -> ws hiện tại
         self.sessions: dict[str, str] = {}  # name -> token reconnect không đoán được
@@ -398,6 +401,33 @@ class Room:
 
     def spectator_count(self) -> int:
         return len([n for n in self.conns if self._is_spectator(n)])
+
+    @staticmethod
+    def _clean_number(value: int | float) -> int | float:
+        num = float(value)
+        return int(num) if num.is_integer() else num
+
+    def effective_settings(self) -> dict:
+        o = self._settings_overrides
+        nope_val = o["nope_seconds"] if "nope_seconds" in o else NOPE_SECONDS
+        turn_val = o["turn_seconds"] if "turn_seconds" in o else _turn_seconds()
+        hand_val = o["initial_hand_size"] if "initial_hand_size" in o else 4
+        max_p_val = o["max_players"] if "max_players" in o else MAX_PLAYERS
+        spec_val = o["allow_spectators"] if "allow_spectators" in o else True
+        return {
+            "nope_seconds": self._clean_number(nope_val),
+            "turn_seconds": self._clean_number(turn_val),
+            "initial_hand_size": int(hand_val),
+            "max_players": int(max_p_val),
+            "allow_spectators": bool(spec_val),
+        }
+
+    def _ensure_lobby_host(self) -> None:
+        if self.game is None and self._loading is None:
+            if self.host is None or self.host not in self.conns:
+                self.host = next(iter(self.conns), None)
+            if self.host is not None:
+                self.ready.discard(self.host)
 
     def _sync_spectators_set(self) -> None:
         self.spectators = {n for n in self.conns if self._is_spectator(n)}
@@ -455,13 +485,20 @@ class Room:
         self._prune_lobby_sessions()
         is_spec = self._is_spectator(clean)
         current = self.conns.get(clean)
+        settings = self.effective_settings()
         if current is None:
             if is_spec:
+                if not settings["allow_spectators"]:
+                    raise RoomUnavailableError(
+                        "Phòng này không cho phép khán giả",
+                        code="SPECTATORS_DISABLED",
+                    )
                 if self.spectator_count() >= MAX_SPECTATORS:
                     raise RoomFullError("Phòng khán giả đã đầy (tối đa 20)")
             elif self.game is None and self._loading is None:
-                if len(self.conns) >= MAX_PLAYERS:
-                    raise RoomFullError("Phòng đã đầy (tối đa 9)")
+                max_p = settings["max_players"]
+                if len(self.conns) >= max_p:
+                    raise RoomFullError(f"Phòng đã đầy (tối đa {max_p})")
 
             if clean in self.sessions and session == self.sessions[clean]:
                 # chủ token cũ nhận lại ghế: giữ nguyên token
@@ -469,6 +506,7 @@ class Room:
                 self.conns[clean] = ws
                 self._mark_occupied()
                 self._sync_spectators_set()
+                self._ensure_lobby_host()
                 return self.sessions[clean]
 
             # tên mới, khán giả mới, hoặc người chơi trong ván mất kết nối quay lại:
@@ -479,6 +517,7 @@ class Room:
             self.conns[clean] = ws
             self._mark_occupied()
             self._sync_spectators_set()
+            self._ensure_lobby_host()
             return token
         if session is not None and session == self.sessions.get(clean):
             old = current
@@ -486,6 +525,7 @@ class Room:
             self.conns[clean] = ws
             self._mark_occupied()
             self._sync_spectators_set()
+            self._ensure_lobby_host()
             if old is not None and old is not ws:
                 self._close_later(old, TAKEOVER_CLOSE_CODE)
             return session
@@ -503,6 +543,8 @@ class Room:
             if self.game is None and self._loading is None:
                 # Rời lobby hẳn thì vote cũ không còn hiệu lực.
                 self.votes.pop(clean, None)
+                self.ready.discard(clean)
+                self._ensure_lobby_host()
                 if clear_session:
                     self.sessions.pop(clean, None)
                     self._disconnected_at.pop(clean, None)
@@ -577,6 +619,8 @@ class Room:
                 if self.game is None and self._loading is None:
                     # socket chết rớt khỏi lobby thì vote của họ cũng hết hiệu lực
                     self.votes.pop(name, None)
+                    self.ready.discard(name)
+                    self._ensure_lobby_host()
                     self._disconnected_at[name] = time.time()
                 elif was_spec:
                     self.sessions.pop(name, None)
@@ -612,8 +656,10 @@ class Room:
 
     def _turn_timer_view(self) -> dict | None:
         g = self.game
+        turn_sec = float(self.effective_settings()["turn_seconds"])
         if (
-            g is None
+            turn_sec <= 0
+            or g is None
             or g.phase != "playing"
             or g.nope is not None
             or g.pending is not None
@@ -627,12 +673,13 @@ class Room:
             "ends_ms": ends_ms,
             "server_now_ms": now_ms,
             "remaining_ms": max(0, ends_ms - now_ms),
-            "duration_ms": int(round(_turn_seconds() * 1000)),
+            "duration_ms": int(round(turn_sec * 1000)),
         }
 
     def _view_for(self, name: str) -> dict:
         debug_enabled = _is_debug_enabled()
         spec_count = self.spectator_count()
+        settings = self.effective_settings()
         if self._loading is not None:
             is_spec = name not in self._loading["players"]
             now_ms = int(time.time() * 1000)
@@ -642,6 +689,9 @@ class Room:
                 "debug_enabled": debug_enabled,
                 "display_code": self.display_code,
                 "real_code": self.real_code,
+                "host": self.host,
+                "ready": sorted(self.ready),
+                "settings": settings,
                 "spectator_count": spec_count,
                 "turn_timer": None,
                 "loading": {
@@ -661,6 +711,7 @@ class Room:
                         "alive": True,
                         "connected": n in self.conns,
                         "avatar": self.avatars.get(n),
+                        "is_host": n == self.host,
                     }
                     for n in self._loading["players"]
                 ],
@@ -691,6 +742,9 @@ class Room:
                 "debug_enabled": debug_enabled,
                 "display_code": self.display_code,
                 "real_code": self.real_code,
+                "host": self.host,
+                "ready": sorted(self.ready),
+                "settings": settings,
                 "spectator_count": 0,
                 "turn_timer": None,
                 "players": [
@@ -700,6 +754,8 @@ class Room:
                         "alive": True,
                         "connected": True,
                         "avatar": self.avatars.get(n),
+                        "is_host": n == self.host,
+                        "ready": (n == self.host or n in self.ready),
                     }
                     for n in sorted(self.conns)
                 ],
@@ -768,14 +824,19 @@ class Room:
         view["debug_enabled"] = debug_enabled
         view["display_code"] = self.display_code
         view["real_code"] = self.real_code
+        view["host"] = self.host
+        view["ready"] = sorted(self.ready)
+        view["settings"] = settings
         view["spectator_count"] = spec_count
         for p in view.get("players", []):
             p["connected"] = p["name"] in self.conns
             p["avatar"] = self.avatars.get(p["name"])
+            p["is_host"] = p["name"] == self.host
         nw = view.get("nope_window")
         if isinstance(nw, dict):
             now_ms = int(time.time() * 1000)
             nw["server_now_ms"] = now_ms
+            nw["duration_ms"] = int(round(float(settings["nope_seconds"]) * 1000))
             ends_ms = nw.get("ends_ms")
             if isinstance(ends_ms, (int, float)):
                 nw["remaining_ms"] = max(0, int(ends_ms) - now_ms)
@@ -832,9 +893,11 @@ class Room:
                 self._loading = None
                 self.game = None
                 self.votes = {}
+                self.ready.clear()
                 self.spectators.clear()
                 self._disconnected_at.clear()
                 self.sessions = {n: t for n, t in self.sessions.items() if n in self.conns}
+                self._ensure_lobby_host()
                 await self._broadcast_locked()
                 return self._debug_snapshot_locked()
 
@@ -976,6 +1039,8 @@ class Room:
                     self.spectators.discard(clean)
                     self._disconnected_at.pop(clean, None)
                     self.votes.pop(clean, None)
+                    self.ready.discard(clean)
+                    self._ensure_lobby_host()
                     self.touch()
                 if not self.conns:
                     self._delete_now_locked()
@@ -990,6 +1055,8 @@ class Room:
                         self._cancel_loading_timer()
                         self._loading = None
                         self.spectators.clear()
+                        self.ready.clear()
+                        self._ensure_lobby_host()
                     else:
                         connected_players = [n for n in self._loading["players"] if n in self.conns]
                         if len(connected_players) >= 2 and all(n in self._loading["ready"] for n in connected_players):
@@ -1005,9 +1072,83 @@ class Room:
             if is_spec:
                 raise GameError("Đang ở chế độ khán giả — chờ ván sau")
 
+            if act == "toggle_ready":
+                if self.is_started():
+                    raise GameError("Chỉ có thể đổi trạng thái sẵn sàng ở phòng chờ")
+                if clean == self.host:
+                    raise GameError("Chủ phòng luôn ở trạng thái sẵn sàng")
+                if "ready" in msg and msg["ready"] is not None:
+                    if not isinstance(msg["ready"], bool):
+                        raise GameError("Trạng thái sẵn sàng không hợp lệ")
+                    want_ready = msg["ready"]
+                else:
+                    want_ready = clean not in self.ready
+                if want_ready:
+                    self.ready.add(clean)
+                else:
+                    self.ready.discard(clean)
+                await self._broadcast_locked()
+                return
+            if act == "update_settings":
+                if self.is_started():
+                    raise GameError("Chỉ có thể đổi cài đặt ở phòng chờ")
+                if clean != self.host:
+                    raise GameError("Chỉ chủ phòng (Host) mới có thể đổi cài đặt phòng")
+                raw_settings = msg.get("settings") if "settings" in msg else msg
+                if not isinstance(raw_settings, dict):
+                    raise GameError("Cài đặt phòng không hợp lệ")
+                if msg.get("reset") is True:
+                    self._settings_overrides.clear()
+                    await self._broadcast_locked()
+                    return
+                updates: dict = {}
+                if "nope_seconds" in raw_settings:
+                    val = raw_settings["nope_seconds"]
+                    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+                        raise GameError("Thời gian Nope không hợp lệ")
+                    if val < 1 or val > 15:
+                        raise GameError("Thời gian Nope phải từ 1 đến 15 giây")
+                    updates["nope_seconds"] = self._clean_number(val)
+                if "turn_seconds" in raw_settings:
+                    val = raw_settings["turn_seconds"]
+                    if isinstance(val, bool) or not isinstance(val, (int, float)) or not math.isfinite(val):
+                        raise GameError("Thời gian lượt không hợp lệ")
+                    if val != 0 and (val < 10 or val > 120):
+                        raise GameError("Thời gian lượt phải bằng 0 (tắt) hoặc từ 10 đến 120 giây")
+                    updates["turn_seconds"] = self._clean_number(val)
+                if "initial_hand_size" in raw_settings:
+                    val = raw_settings["initial_hand_size"]
+                    if isinstance(val, bool) or not isinstance(val, int):
+                        raise GameError("Số lá khởi đầu phải là số nguyên")
+                    if val < 3 or val > 7:
+                        raise GameError("Số lá khởi đầu phải từ 3 đến 7")
+                    updates["initial_hand_size"] = val
+                if "max_players" in raw_settings:
+                    val = raw_settings["max_players"]
+                    if isinstance(val, bool) or not isinstance(val, int):
+                        raise GameError("Số người tối đa phải là số nguyên")
+                    min_allowed = max(2, len(self.conns))
+                    if val < min_allowed or val > MAX_PLAYERS:
+                        raise GameError(f"Số người tối đa phải từ {min_allowed} đến {MAX_PLAYERS}")
+                    updates["max_players"] = val
+                if "allow_spectators" in raw_settings:
+                    val = raw_settings["allow_spectators"]
+                    if not isinstance(val, bool):
+                        raise GameError("Cài đặt khán giả không hợp lệ")
+                    updates["allow_spectators"] = val
+                if not updates:
+                    raise GameError("Không có cài đặt hợp lệ để cập nhật")
+                self._settings_overrides.update(updates)
+                await self._broadcast_locked()
+                return
             if act == "start":
                 if self.is_started():
                     raise GameError("Ván đã bắt đầu, không thể bắt đầu lại")
+                if clean != self.host:
+                    raise GameError("Chỉ chủ phòng (Host) mới có thể bắt đầu ván")
+                others = [n for n in self.conns if n != self.host]
+                if any(n not in self.ready for n in others):
+                    raise GameError("Chờ tất cả người chơi khác bấm Sẵn sàng")
                 preload = bool(msg.get("preload", False))
                 players = sorted(self.conns)
                 if preload:
@@ -1018,11 +1159,12 @@ class Room:
             if act == "rematch":
                 if self._loading is not None or self.game is None or self.game.phase != "ended":
                     raise GameError("Chỉ có thể chơi lại khi ván đã kết thúc")
+                max_p = self.effective_settings()["max_players"]
                 old_connected = [n for n in self.game.names if n in self.conns]
                 spec_connected = [n for n in sorted(self.conns) if n not in self.game.names]
-                players = (old_connected + spec_connected)[:MAX_PLAYERS]
-                if not (2 <= len(players) <= MAX_PLAYERS):
-                    raise GameError("Cần 2–9 người trong phòng")
+                players = (old_connected + spec_connected)[:max_p]
+                if not (2 <= len(players) <= max_p):
+                    raise GameError(f"Cần 2–{max_p} người trong phòng")
                 preferred_desk = getattr(self.game, "desk_name", None)
                 preload = bool(msg.get("preload", False))
                 if preload:
@@ -1042,16 +1184,18 @@ class Room:
                 if self._loading is not None or self.game is None or self.game.phase != "ended":
                     raise GameError("Chỉ có thể về phòng chờ khi ván đã kết thúc")
                 old_names = set(self.game.names)
+                max_p = self.effective_settings()["max_players"]
                 self._cancel_timers()
                 self.game = None
                 self._loading = None
                 self.votes = {}
+                self.ready.clear()
                 self.spectators.clear()
                 self._disconnected_at.clear()
-                if len(self.conns) > MAX_PLAYERS:
+                if len(self.conns) > max_p:
                     keep = [n for n in self.conns if n in old_names]
                     extras = [n for n in sorted(self.conns) if n not in old_names]
-                    allowed = set((keep + extras)[:MAX_PLAYERS])
+                    allowed = set((keep + extras)[:max_p])
                     for drop_name in list(self.conns):
                         if drop_name not in allowed:
                             drop_ws = self.conns.pop(drop_name, None)
@@ -1059,6 +1203,7 @@ class Room:
                             if drop_ws is not None:
                                 self._close_later(drop_ws, ROOM_UNAVAILABLE_CLOSE_CODE)
                 self.sessions = {n: t for n, t in self.sessions.items() if n in self.conns}
+                self._ensure_lobby_host()
                 await self._broadcast_locked()
                 return
             if act == "assets_ready":
@@ -1085,12 +1230,12 @@ class Room:
             if act == "save_custom_desk":
                 if self.is_started():
                     raise GameError("Không thể chỉnh sửa bộ bài khi ván đã bắt đầu")
+                if clean != self.host:
+                    raise GameError("Chỉ chủ phòng (Host) mới có thể chỉnh sửa Custom Desk")
                 raw_id = msg.get("id")
                 if raw_id is not None and raw_id != "":
                     if not isinstance(raw_id, str) or raw_id not in self.custom_desks:
                         raise GameError("Không tìm thấy bộ bài tùy chỉnh cần sửa")
-                    if self.custom_desks[raw_id].get("created_by") != clean:
-                        raise GameError("Chỉ người tạo mới có thể sửa bộ bài này")
                     desk_id = raw_id
                     next_seq = self._custom_desk_seq
                 else:
@@ -1108,12 +1253,12 @@ class Room:
             if act == "delete_custom_desk":
                 if self.is_started():
                     raise GameError("Không thể xóa bộ bài khi ván đã bắt đầu")
+                if clean != self.host:
+                    raise GameError("Chỉ chủ phòng (Host) mới có thể chỉnh sửa Custom Desk")
                 desk_id = self._need_text(msg, "id")
                 existing = self.custom_desks.get(desk_id)
                 if existing is None:
                     raise GameError("Không tìm thấy bộ bài tùy chỉnh")
-                if existing.get("created_by") != clean:
-                    raise GameError("Chỉ người tạo mới có thể xóa bộ bài này")
                 del self.custom_desks[desk_id]
                 for voter in [v for v, voted in self.votes.items() if voted == desk_id]:
                     del self.votes[voter]
@@ -1210,8 +1355,9 @@ class Room:
         preferred_desk: str | None = None,
         is_rematch: bool = False,
     ) -> None:
-        if not (2 <= len(players) <= MAX_PLAYERS):
-            raise GameError("Cần 2–9 người trong phòng")
+        max_p = self.effective_settings()["max_players"]
+        if not (2 <= len(players) <= max_p):
+            raise GameError(f"Cần 2–{max_p} người trong phòng")
         desk = self._pick_desk(preferred_desk)
         custom = self.custom_desks.get(desk)
         images = desk_image_urls(desk, custom_cards=custom["cards"] if custom else None)
@@ -1220,6 +1366,7 @@ class Room:
             self._rotate_rematch_code()
         self.game = None
         self.votes = {}
+        self.ready.clear()
         self._disconnected_at.clear()
         self._loading = {
             "desk": desk,
@@ -1242,6 +1389,8 @@ class Room:
         if len(players) < 2:
             self._loading = None
             self.spectators.clear()
+            self.ready.clear()
+            self._ensure_lobby_host()
             await self._broadcast_locked()
             return
         desk = loading["desk"]
@@ -1256,13 +1405,20 @@ class Room:
         forced_desk: str | None = None,
         rotate_code: bool = False,
     ) -> None:
+        settings = self.effective_settings()
+        max_p = settings["max_players"]
         names = list(players) if players is not None else sorted(self.conns)
-        if not (2 <= len(names) <= MAX_PLAYERS):
-            raise GameError("Cần 2–9 người trong phòng")
+        if not (2 <= len(names) <= max_p):
+            raise GameError(f"Cần 2–{max_p} người trong phòng")
         desk = forced_desk or self._pick_desk(preferred_desk)
         custom = self.custom_desks.get(desk)
         # dựng + chia bài xong mới gán: start() hỏng thì lobby/vote còn nguyên
-        game = Game(names, desk=desk, custom_desk=custom)
+        game = Game(
+            names,
+            desk=desk,
+            custom_desk=custom,
+            initial_hand_size=settings["initial_hand_size"],
+        )
         game.start()
         game.announce_desk(custom["title"] if custom else desk)
         self._cancel_timers()
@@ -1271,6 +1427,7 @@ class Room:
         self._loading = None
         self.game = game
         self.votes = {}
+        self.ready.clear()
         self.sessions = {n: t for n, t in self.sessions.items() if n in self.conns}
         self._disconnected_at.clear()
         self._sync_spectators_set()
@@ -1299,13 +1456,15 @@ class Room:
             g.resolve_nope()
             return
         if g.nope_deadline is None:
-            # Cửa sổ Nope mới hoặc vừa chồng thêm Nope -> huỷ timer cũ và đặt lại 2s.
+            # Cửa sổ Nope mới hoặc vừa chồng thêm Nope -> huỷ timer cũ và đặt lại theo cài đặt phòng.
             self._cancel_nope_timer()
-            g.nope_deadline = time.time() + NOPE_SECONDS
+            nope_sec = float(self.effective_settings()["nope_seconds"])
+            g.nope_deadline = time.time() + nope_sec
             self._nope_task = asyncio.create_task(self._nope_timer(g))
 
     def _sync_turn_timer_locked(self, g: Game, *, reset: bool = False) -> None:
-        if g.phase != "playing" or g.nope is not None or g.pending is not None:
+        turn_sec = float(self.effective_settings()["turn_seconds"])
+        if turn_sec <= 0 or g.phase != "playing" or g.nope is not None or g.pending is not None:
             self._cancel_turn_timer()
             return
         actor = g.order[g.turn_index]
@@ -1313,7 +1472,7 @@ class Room:
             return
         self._cancel_turn_timer()
         self._turn_timer_seq += 1
-        duration = _turn_seconds()
+        duration = turn_sec
         deadline = time.time() + duration
         key = (id(g), g.turn_index, g.turns_left, actor, self._turn_timer_seq)
         self._turn_timer_deadline = deadline

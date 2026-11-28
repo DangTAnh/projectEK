@@ -1568,11 +1568,16 @@ export default function Room({ code }) {
           customDesks={view.custom_desks}
           catalog={catalog}
           votes={view.votes}
+          host={view.host}
+          ready={view.ready}
+          settings={view.settings}
           name={name}
           connected={connected}
           onVoteDesk={(desk) => send({ action: 'vote_desk', desk })}
           onSaveCustomDesk={(payload) => send({ action: 'save_custom_desk', ...payload, vote: true })}
           onDeleteCustomDesk={(id) => send({ action: 'delete_custom_desk', id })}
+          onToggleReady={() => send({ action: 'toggle_ready' })}
+          onUpdateSettings={(nextSettings) => send({ action: 'update_settings', ...nextSettings })}
           onStart={() => send({ action: 'start', preload: true })}
           onCopyCode={handleCopyCode}
           onCopyLink={handleCopyLink}
@@ -1692,6 +1697,7 @@ export default function Room({ code }) {
         errorNonce={errorNonce}
         connected={connected}
         catalog={catalog}
+        nopeSeconds={view.settings?.nope_seconds}
         onInspectCard={setZoom}
       />
 

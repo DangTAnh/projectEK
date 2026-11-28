@@ -726,8 +726,26 @@ button.leave:hover:not(:disabled) {
 .lobby-head h2 { font-size: 22px; color: var(--text); line-height: 1.15; }
 .lobby-code { font-family: var(--font-mono); color: var(--brand-hi); letter-spacing: 3px; }
 .lobby-head p { color: var(--muted); font-size: 13px; margin: 0; }
-.lobby-share { display: flex; gap: 8px; flex-wrap: wrap; }
+.lobby-share { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .lobby-share button { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; font-size: 13px; }
+.lobby-settings-pill {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px; border-radius: 999px;
+  font-size: 12px; font-weight: 800; line-height: 1.2;
+  color: #e6d8c9;
+  background: #1a1613;
+  border: 1px solid var(--line-strong);
+  white-space: nowrap;
+}
+.lobby-settings-btn {
+  border-color: rgba(242, 92, 59, 0.44);
+  background: rgba(242, 92, 59, 0.12);
+  color: var(--text);
+}
+.lobby-settings-btn:hover:not(:disabled) {
+  border-color: var(--brand);
+  background: rgba(242, 92, 59, 0.22);
+}
 
 .lobby-body {
   flex: 1 1 auto;
@@ -827,8 +845,8 @@ button.leave:hover:not(:disabled) {
   gap: 7px;
 }
 .lobby-player {
-  display: flex; flex-direction: column; align-items: center;
-  padding: 5px 5px 7px; border-radius: 11px;
+  display: flex; flex-direction: column; align-items: center; gap: 3px;
+  padding: 5px 5px 6px; border-radius: 11px;
   font-size: 12px; font-weight: 700;
   background: var(--surface-2);
   border: 1px solid var(--line);
@@ -838,10 +856,19 @@ button.leave:hover:not(:disabled) {
   border-color: rgba(242, 92, 59, 0.52);
   background: #302823;
 }
+.lobby-player.is-host {
+  border-color: rgba(245, 166, 35, 0.45);
+}
+.lobby-player.is-ready {
+  border-color: rgba(52, 199, 123, 0.45);
+}
+.lobby-player.me.is-host {
+  border-color: rgba(242, 92, 59, 0.62);
+}
 .lobby-player.offline { opacity: 0.58; border-style: dashed; }
 .lobby-cat-perch {
   display: inline-flex; align-items: flex-end; justify-content: center;
-  margin-bottom: -6px; z-index: 2;
+  margin-bottom: -8px; z-index: 2;
   background: none; border: none; padding: 0;
   transition: transform 0.18s ease;
 }
@@ -850,7 +877,7 @@ button.leave:hover:not(:disabled) {
 .lobby-player-plate {
   display: inline-flex; align-items: center; justify-content: center; gap: 4px;
   max-width: 100%;
-  padding: 3px 7px; border-radius: 8px;
+  padding: 2px 7px; border-radius: 8px;
   background: #231e1a; border: 1px solid var(--line);
   position: relative; z-index: 1;
 }
@@ -858,6 +885,28 @@ button.leave:hover:not(:disabled) {
   border-color: rgba(242, 92, 59, 0.45);
 }
 .lobby-player-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.lobby-role-badge {
+  display: inline-flex; align-items: center; justify-content: center;
+  padding: 1px 7px; border-radius: 999px;
+  font-size: 10px; font-weight: 800; line-height: 1.25;
+  letter-spacing: 0.2px;
+  white-space: nowrap;
+}
+.lobby-role-badge.host {
+  background: rgba(245, 166, 35, 0.18);
+  border: 1px solid rgba(245, 166, 35, 0.52);
+  color: #ffd080;
+}
+.lobby-role-badge.ready {
+  background: rgba(52, 199, 123, 0.16);
+  border: 1px solid rgba(52, 199, 123, 0.48);
+  color: #8be6b3;
+}
+.lobby-role-badge.waiting {
+  background: rgba(255, 238, 218, 0.05);
+  border: 1px solid var(--line);
+  color: var(--muted-dim);
+}
 
 /* Home customizable cat card */
 .home-cat-row {
@@ -959,8 +1008,8 @@ button.leave:hover:not(:disabled) {
 .desk-card:focus-within .desk-mini-actions {
   opacity: 1;
 }
-.desk-card:hover .desk-card-badges,
-.desk-card:focus-within .desk-card-badges {
+.desk-card:has(.desk-mini-actions):hover .desk-card-badges,
+.desk-card:has(.desk-mini-actions):focus-within .desk-card-badges {
   opacity: 0;
 }
 .desk-mini-btn {
@@ -1024,11 +1073,30 @@ button.leave:hover:not(:disabled) {
 .desk-hint { font-size: 11.5px; color: var(--muted-dim); font-weight: 600; text-transform: none; letter-spacing: 0; }
 
 .lobby-actions {
-  display: flex; justify-content: stretch;
+  display: flex; flex-direction: column; gap: 6px;
   margin-top: auto;
   padding-top: 4px;
 }
+.lobby-action-status {
+  font-size: 12px; font-weight: 700;
+  color: var(--muted);
+  text-align: center;
+  line-height: 1.25;
+}
+.lobby-action-status.ready {
+  color: #8be6b3;
+}
 .lobby-start-btn { width: 100%; font-size: 14.5px; padding: 11px 18px; }
+.lobby-ready-btn.is-ready {
+  border-color: rgba(52, 199, 123, 0.55);
+  background: rgba(52, 199, 123, 0.14);
+  color: #8be6b3;
+}
+.lobby-ready-btn.is-ready:hover:not(:disabled) {
+  border-color: rgba(229, 72, 77, 0.55);
+  background: rgba(229, 72, 77, 0.14);
+  color: #fca5a5;
+}
 
 /* ─────────────── GAME OVER MODAL ─────────────── */
 .zoom-overlay.ended-overlay { z-index: var(--z-banner); cursor: default; }

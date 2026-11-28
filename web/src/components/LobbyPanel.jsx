@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react'
 import RealIcon from './RealIcon.jsx'
 import CatAvatar from './CatAvatar.jsx'
 import CustomDeskModal from './CustomDeskModal.jsx'
+import RoomSettingsModal from './RoomSettingsModal.jsx'
 
 const FALLBACK_META = {
   original: {
@@ -16,6 +17,25 @@ const FALLBACK_META = {
     description: 'Bộ mở rộng đầy đủ — nhiều lá bài & combo kịch tính',
     theme_color: '#22c55e',
   },
+}
+
+function SettingsIcon({ size = 14 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="3" />
+      <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09a1.65 1.65 0 0 0-1-1.51 1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09a1.65 1.65 0 0 0 1.51-1 1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33h.01a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51h.01a1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82v.01a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
+    </svg>
+  )
 }
 
 function normalizeDesk(raw) {
@@ -57,11 +77,16 @@ export default function LobbyPanel({
   customDesks = [],
   catalog = {},
   votes = {},
+  host = null,
+  ready = [],
+  settings = null,
   name,
   connected,
   onVoteDesk,
   onSaveCustomDesk = null,
   onDeleteCustomDesk = null,
+  onToggleReady = null,
+  onUpdateSettings = null,
   onStart,
   onCopyCode,
   onCopyLink,
@@ -69,7 +94,46 @@ export default function LobbyPanel({
 }) {
   const [filter, setFilter] = useState('all')
   const [customModal, setCustomModal] = useState(null) // { mode, preset, desk }
-  const canStart = players.length >= 2 && connected
+  const [settingsOpen, setSettingsOpen] = useState(false)
+
+  const effectiveHost = host || players.find((p) => p.is_host)?.name || players[0]?.name || null
+  const isHost = Boolean(effectiveHost && name === effectiveHost)
+
+  const readySet = useMemo(() => {
+    const s = new Set(Array.isArray(ready) ? ready : [])
+    for (const p of players) {
+      if (p?.ready && p.name !== effectiveHost) s.add(p.name)
+    }
+    return s
+  }, [ready, players, effectiveHost])
+
+  const effectiveSettings = useMemo(() => ({
+    nope_seconds: Number(settings?.nope_seconds ?? 2),
+    turn_seconds: Number(settings?.turn_seconds ?? 30),
+    initial_hand_size: Number(settings?.initial_hand_size ?? 4),
+    max_players: Number(settings?.max_players ?? 9),
+    allow_spectators: settings?.allow_spectators !== undefined ? Boolean(settings.allow_spectators) : true,
+  }), [settings])
+
+  const otherPlayers = useMemo(
+    () => players.filter((p) => p.name !== effectiveHost && p.connected !== false),
+    [players, effectiveHost],
+  )
+  const readyOthersCount = useMemo(
+    () => otherPlayers.filter((p) => readySet.has(p.name)).length,
+    [otherPlayers, readySet],
+  )
+  const allOthersReady = otherPlayers.length > 0 && readyOthersCount === otherPlayers.length
+  const isMyReady = !isHost && readySet.has(name)
+  const canStart = isHost && players.length >= 2 && allOthersReady && connected
+
+  const settingsSummary = useMemo(() => {
+    const turnPart = effectiveSettings.turn_seconds > 0
+      ? `Lượt ${effectiveSettings.turn_seconds}s`
+      : 'Lượt ∞'
+    const base = `Nope ${effectiveSettings.nope_seconds}s · ${turnPart} · ${effectiveSettings.initial_hand_size} lá`
+    return effectiveSettings.allow_spectators ? base : `${base} · Khóa khán giả`
+  }, [effectiveSettings])
 
   const normalizedPresets = useMemo(
     () => (Array.isArray(desks) ? desks : []).map(normalizeDesk).filter((d) => d.id),
@@ -129,6 +193,12 @@ export default function LobbyPanel({
     ...(counts.Custom > 0 ? [{ key: 'Custom', label: `Custom (${counts.Custom})` }] : []),
   ]
 
+  const hostStatusText = players.length < 2
+    ? 'Đang chờ thêm người chơi…'
+    : !allOthersReady
+      ? `Chờ sẵn sàng (${readyOthersCount}/${otherPlayers.length})…`
+      : 'Tất cả người chơi đã sẵn sàng!'
+
   return (
     <section className="lobby-stage" aria-label="Sảnh chờ">
       <div className="lobby-panel">
@@ -137,10 +207,23 @@ export default function LobbyPanel({
             <span className="lobby-eyebrow">Sảnh chờ</span>
             <div className="lobby-title-row">
               <h2>Phòng <span className="lobby-code">{code}</span></h2>
-              <p>{players.length}/9 người sẵn sàng · Cần ít nhất 2 người</p>
+              <p>{players.length}/{effectiveSettings.max_players} người · Cần ít nhất 2 người</p>
             </div>
           </div>
           <div className="lobby-share">
+            <span className="lobby-settings-pill" title="Cài đặt phòng hiện tại">
+              {settingsSummary}
+            </span>
+            {isHost && onUpdateSettings && (
+              <button
+                type="button"
+                className="secondary-btn lobby-settings-btn"
+                disabled={!connected}
+                onClick={() => setSettingsOpen(true)}
+              >
+                <SettingsIcon size={14} /> Cài đặt
+              </button>
+            )}
             <button type="button" className="secondary-btn" onClick={onCopyCode}>Sao chép mã</button>
             <button type="button" className="secondary-btn" onClick={onCopyLink}>
               <RealIcon name="link" size={15} /> Sao chép link mời
@@ -163,16 +246,18 @@ export default function LobbyPanel({
                       Tùy chỉnh mèo
                     </button>
                   )}
-                  <span className="lobby-pill-count">{players.length} / 9</span>
+                  <span className="lobby-pill-count">{players.length} / {effectiveSettings.max_players}</span>
                 </div>
               </div>
               <div className="lobby-roster">
                 {players.map((p) => {
                   const isMe = p.name === name
+                  const isPlayerHost = p.name === effectiveHost
+                  const isPlayerReady = !isPlayerHost && readySet.has(p.name)
                   return (
                     <div
                       key={p.name}
-                      className={`lobby-player ${isMe ? 'me' : ''} ${p.connected === false ? 'offline' : ''}`}
+                      className={`lobby-player ${isMe ? 'me' : ''} ${isPlayerHost ? 'is-host' : ''} ${isPlayerReady ? 'is-ready' : ''} ${p.connected === false ? 'offline' : ''}`}
                     >
                       {isMe && onEditAvatar ? (
                         <button
@@ -182,11 +267,11 @@ export default function LobbyPanel({
                           aria-label="Tùy chỉnh nhân vật mèo"
                           onClick={onEditAvatar}
                         >
-                          <CatAvatar avatar={p.avatar} name={p.name} size={40} />
+                          <CatAvatar avatar={p.avatar} name={p.name} size={38} />
                         </button>
                       ) : (
                         <div className="lobby-cat-perch">
-                          <CatAvatar avatar={p.avatar} name={p.name} size={40} />
+                          <CatAvatar avatar={p.avatar} name={p.name} size={38} />
                         </div>
                       )}
                       <div className="lobby-player-plate">
@@ -198,6 +283,9 @@ export default function LobbyPanel({
                           </span>
                         )}
                       </div>
+                      <span className={`lobby-role-badge ${isPlayerHost ? 'host' : isPlayerReady ? 'ready' : 'waiting'}`}>
+                        {isPlayerHost ? 'Host' : isPlayerReady ? 'Sẵn sàng' : 'Chờ'}
+                      </span>
                     </div>
                   )
                 })}
@@ -205,14 +293,37 @@ export default function LobbyPanel({
             </div>
 
             <div className="lobby-actions">
-              <button
-                type="button"
-                className="primary lobby-start-btn"
-                disabled={!canStart}
-                onClick={onStart}
-              >
-                {players.length < 2 ? 'Đang chờ thêm người chơi…' : 'Bắt đầu ván mới'}
-              </button>
+              {isHost ? (
+                <>
+                  <span className={`lobby-action-status ${canStart ? 'ready' : ''}`}>
+                    {hostStatusText}
+                  </span>
+                  <button
+                    type="button"
+                    className="primary lobby-start-btn"
+                    disabled={!canStart}
+                    onClick={onStart}
+                  >
+                    Bắt đầu ván mới
+                  </button>
+                </>
+              ) : (
+                <>
+                  <span className={`lobby-action-status ${isMyReady ? 'ready' : ''}`}>
+                    {isMyReady
+                      ? 'Đã sẵn sàng — chờ Host bắt đầu…'
+                      : 'Bấm Sẵn sàng để Host bắt đầu ván'}
+                  </span>
+                  <button
+                    type="button"
+                    className={`${isMyReady ? 'secondary-btn is-ready' : 'primary'} lobby-start-btn lobby-ready-btn`}
+                    disabled={!connected || !onToggleReady}
+                    onClick={() => onToggleReady?.()}
+                  >
+                    {isMyReady ? 'Hủy sẵn sàng' : 'Sẵn sàng'}
+                  </button>
+                </>
+              )}
             </div>
           </aside>
 
@@ -237,7 +348,7 @@ export default function LobbyPanel({
                     </button>
                   ))}
                 </div>
-                {onSaveCustomDesk && (
+                {isHost && onSaveCustomDesk && (
                   <button
                     type="button"
                     className="lobby-custom-btn"
@@ -262,7 +373,6 @@ export default function LobbyPanel({
                 const countHint = d.isExpansion && d.expansion_card_count
                   ? `${d.expansion_card_count} lá mở rộng + bộ gốc`
                   : undefined
-                const canEditCustom = d.isCustom && d.created_by === name
                 return (
                   <div
                     key={d.id}
@@ -297,7 +407,7 @@ export default function LobbyPanel({
                       </span>
                     </button>
 
-                    {onSaveCustomDesk && (
+                    {isHost && onSaveCustomDesk && (
                       <div className="desk-mini-actions">
                         {d.isCustom ? (
                           <>
@@ -305,16 +415,16 @@ export default function LobbyPanel({
                               type="button"
                               className="desk-mini-btn"
                               disabled={!connected}
-                              title={canEditCustom ? 'Chỉnh sửa Custom Desk' : 'Nhân bản thành Custom Desk mới'}
+                              title="Chỉnh sửa Custom Desk"
                               onClick={() => setCustomModal({
-                                mode: canEditCustom ? 'edit' : 'clone',
+                                mode: 'edit',
                                 preset: d.preset || '',
                                 desk: d,
                               })}
                             >
-                              {canEditCustom ? 'Sửa' : 'Nhân bản'}
+                              Sửa
                             </button>
-                            {canEditCustom && onDeleteCustomDesk && (
+                            {onDeleteCustomDesk && (
                               <button
                                 type="button"
                                 className="desk-mini-btn danger"
@@ -352,19 +462,34 @@ export default function LobbyPanel({
         </div>
       </div>
 
-      <CustomDeskModal
-        open={Boolean(customModal)}
-        catalog={catalog}
-        presets={normalizedPresets}
-        initialMode={customModal?.mode || 'new'}
-        initialPreset={customModal?.preset || ''}
-        initialDesk={customModal?.desk || null}
-        onClose={() => setCustomModal(null)}
-        onSave={(payload) => {
-          onSaveCustomDesk?.(payload)
-          setCustomModal(null)
-        }}
-      />
+      {isHost && (
+        <CustomDeskModal
+          open={Boolean(customModal)}
+          catalog={catalog}
+          presets={normalizedPresets}
+          initialMode={customModal?.mode || 'new'}
+          initialPreset={customModal?.preset || ''}
+          initialDesk={customModal?.desk || null}
+          onClose={() => setCustomModal(null)}
+          onSave={(payload) => {
+            onSaveCustomDesk?.(payload)
+            setCustomModal(null)
+          }}
+        />
+      )}
+
+      {isHost && (
+        <RoomSettingsModal
+          open={settingsOpen}
+          settings={effectiveSettings}
+          playerCount={players.length}
+          onClose={() => setSettingsOpen(false)}
+          onSave={(nextSettings) => {
+            onUpdateSettings?.(nextSettings)
+            setSettingsOpen(false)
+          }}
+        />
+      )}
     </section>
   )
 }

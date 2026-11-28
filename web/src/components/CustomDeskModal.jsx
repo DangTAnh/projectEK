@@ -4,10 +4,12 @@ import { getCategoryLabel } from '../utils/cardCatalog.js'
 import './CustomDeskModal.css'
 
 const MIN_NONBOMB = 10
+const MIN_BOMBS = 1
 const MAX_TOTAL = 200
 const MAX_PER_TYPE = 30
 
 const STARTER_COUNTS = {
+  explodingkitten: 4,
   defuse: 6,
   skip: 4,
   attack2x: 4,
@@ -32,7 +34,6 @@ function sanitizeCounts(raw) {
   const out = {}
   if (!raw || typeof raw !== 'object') return out
   for (const [k, v] of Object.entries(raw)) {
-    if (k === 'explodingkitten') continue
     const n = Number.parseInt(v, 10)
     if (Number.isFinite(n) && n > 0) {
       out[k] = Math.min(MAX_PER_TYPE, n)
@@ -109,8 +110,6 @@ export default function CustomDeskModal({
       .map(([type, meta]) => ({ type, ...(meta || {}) }))
       .filter((c) => c.type)
       .sort((a, b) => {
-        if (a.type === 'explodingkitten') return 1
-        if (b.type === 'explodingkitten') return -1
         const ra = orderRank[a.category] ?? 9
         const rb = orderRank[b.category] ?? 9
         if (ra !== rb) return ra - rb
@@ -138,16 +137,17 @@ export default function CustomDeskModal({
   const stats = useMemo(() => {
     let total = 0
     let nonBomb = 0
+    let bombs = 0
     let types = 0
     for (const [k, raw] of Object.entries(counts)) {
-      if (k === 'explodingkitten') continue
       const n = Number(raw) || 0
       if (n <= 0) continue
       total += n
       types += 1
-      if (k !== 'implodingkitten') nonBomb += n
+      if (k === 'explodingkitten' || k === 'implodingkitten') bombs += n
+      else nonBomb += n
     }
-    return { total, nonBomb, types }
+    return { total, nonBomb, bombs, types }
   }, [counts])
 
   if (!open) return null
@@ -176,7 +176,6 @@ export default function CustomDeskModal({
   }
 
   function setCardCount(ctype, nextVal) {
-    if (ctype === 'explodingkitten') return
     const n = Math.max(0, Math.min(MAX_PER_TYPE, Number.parseInt(nextVal, 10) || 0))
     setCounts((prev) => {
       const next = { ...prev }
@@ -192,6 +191,10 @@ export default function CustomDeskModal({
     const cleanTitle = title.trim()
     if (!cleanTitle) {
       setFormErr('Vui lòng nhập tên bộ bài.')
+      return
+    }
+    if (stats.bombs < MIN_BOMBS) {
+      setFormErr(`Bộ bài cần tối thiểu ${MIN_BOMBS} lá Bom (Exploding Kitten hoặc Imploding Kitten).`)
       return
     }
     if (stats.nonBomb < MIN_NONBOMB) {
@@ -210,7 +213,10 @@ export default function CustomDeskModal({
     })
   }
 
-  const valid = title.trim().length > 0 && stats.nonBomb >= MIN_NONBOMB && stats.total <= MAX_TOTAL
+  const valid = title.trim().length > 0
+    && stats.bombs >= MIN_BOMBS
+    && stats.nonBomb >= MIN_NONBOMB
+    && stats.total <= MAX_TOTAL
 
   return (
     <div
@@ -275,7 +281,7 @@ export default function CustomDeskModal({
                   if (formErr) setFormErr('')
                 }}
               >
-                Cơ bản nhanh (48 lá)
+                Cơ bản nhanh (52 lá)
               </button>
               <button
                 type="button"
@@ -290,8 +296,8 @@ export default function CustomDeskModal({
             </div>
 
             <div className="custom-desk-stats">
-              <span className={`custom-desk-count-pill ${stats.nonBomb < MIN_NONBOMB || stats.total > MAX_TOTAL ? 'warn' : 'ok'}`}>
-                {loadingPreset ? 'Đang nạp preset…' : `Tổng: ${stats.total}/${MAX_TOTAL} lá · ${stats.types} loại`}
+              <span className={`custom-desk-count-pill ${stats.bombs < MIN_BOMBS || stats.nonBomb < MIN_NONBOMB || stats.total > MAX_TOTAL ? 'warn' : 'ok'}`}>
+                {loadingPreset ? 'Đang nạp preset…' : `Tổng: ${stats.total}/${MAX_TOTAL} lá · ${stats.bombs} bom · ${stats.types} loại`}
               </span>
             </div>
           </div>
@@ -324,10 +330,9 @@ export default function CustomDeskModal({
 
         <div className="custom-desk-grid">
           {filteredCards.map((c) => {
-            const isAutoEk = c.type === 'explodingkitten'
             const cnt = counts[c.type] || 0
             return (
-              <div key={c.type} className={`custom-card-row ${cnt > 0 ? 'selected' : ''} ${isAutoEk ? 'auto' : ''}`}>
+              <div key={c.type} className={`custom-card-row ${cnt > 0 ? 'selected' : ''}`}>
                 <img
                   src={c.image || `/static/cards/${c.type}/0.jpg`}
                   alt={c.name || c.type}
@@ -343,43 +348,37 @@ export default function CustomDeskModal({
                     {c.anytime && <span className="custom-card-tag">NOW</span>}
                   </div>
                   <p className="custom-card-desc" title={c.description || ''}>
-                    {isAutoEk
-                      ? 'Tự động chia N−1 (hoặc N nếu có Streaking) theo số người chơi.'
-                      : c.type === 'cat'
-                        ? 'Tự gom bộ 4 lá cùng loại mèo để ghép được combo.'
-                        : c.description || c.type}
+                    {c.type === 'cat'
+                      ? 'Tự gom bộ 4 lá cùng loại mèo để ghép được combo.'
+                      : c.description || c.type}
                   </p>
                 </div>
-                {isAutoEk ? (
-                  <span className="custom-card-auto-pill">Tự động</span>
-                ) : (
-                  <div className="custom-card-stepper">
-                    <button
-                      type="button"
-                      aria-label={`Giảm ${c.name || c.type}`}
-                      disabled={cnt <= 0}
-                      onClick={() => setCardCount(c.type, cnt - 1)}
-                    >
-                      −
-                    </button>
-                    <input
-                      type="number"
-                      min={0}
-                      max={MAX_PER_TYPE}
-                      aria-label={`Số lượng ${c.name || c.type}`}
-                      value={cnt}
-                      onChange={(e) => setCardCount(c.type, e.target.value)}
-                    />
-                    <button
-                      type="button"
-                      aria-label={`Tăng ${c.name || c.type}`}
-                      disabled={cnt >= MAX_PER_TYPE}
-                      onClick={() => setCardCount(c.type, cnt + 1)}
-                    >
-                      +
-                    </button>
-                  </div>
-                )}
+                <div className="custom-card-stepper">
+                  <button
+                    type="button"
+                    aria-label={`Giảm ${c.name || c.type}`}
+                    disabled={cnt <= 0}
+                    onClick={() => setCardCount(c.type, cnt - 1)}
+                  >
+                    −
+                  </button>
+                  <input
+                    type="number"
+                    min={0}
+                    max={MAX_PER_TYPE}
+                    aria-label={`Số lượng ${c.name || c.type}`}
+                    value={cnt}
+                    onChange={(e) => setCardCount(c.type, e.target.value)}
+                  />
+                  <button
+                    type="button"
+                    aria-label={`Tăng ${c.name || c.type}`}
+                    disabled={cnt >= MAX_PER_TYPE}
+                    onClick={() => setCardCount(c.type, cnt + 1)}
+                  >
+                    +
+                  </button>
+                </div>
               </div>
             )
           })}
@@ -393,7 +392,7 @@ export default function CustomDeskModal({
             {formErr ? (
               <span className="custom-desk-err">{formErr}</span>
             ) : (
-              'Khi bắt đầu ván, hệ thống tự chèn Exploding Kitten và 1 lá cứu cho mỗi người chơi.'
+              'Cần tối thiểu 1 lá Bom (Exploding/Imploding Kitten) và 10 lá thường (tối đa 200 lá).'
             )}
           </span>
           <div className="custom-desk-foot-actions">

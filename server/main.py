@@ -259,7 +259,7 @@ async def list_rooms() -> list[dict]:
             "real_code": r.real_code,
             "player_count": r.player_count(),
             "spectator_count": r.spectator_count(),
-            "max_players": MAX_PLAYERS,
+            "max_players": r.effective_settings()["max_players"],
             "started": r.is_started(),
             "phase": r.current_phase(),
         }
@@ -282,7 +282,7 @@ async def get_room(code: str) -> JSONResponse:
             "real_code": room.real_code,
             "player_count": room.player_count(),
             "spectator_count": room.spectator_count(),
-            "max_players": MAX_PLAYERS,
+            "max_players": room.effective_settings()["max_players"],
             "started": room.is_started(),
             "phase": room.current_phase(),
         }
@@ -308,7 +308,7 @@ async def debug_list_rooms() -> JSONResponse:
                 "real_code": r.real_code,
                 "player_count": r.player_count(),
                 "spectator_count": r.spectator_count(),
-                "max_players": MAX_PLAYERS,
+                "max_players": r.effective_settings()["max_players"],
                 "started": r.is_started(),
                 "phase": r.current_phase(),
                 "players": sorted(n for n in r.conns if not r._is_spectator(n)),

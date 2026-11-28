@@ -15,14 +15,26 @@ export default function NopeBar({
   errorNonce = 0,
   connected = true,
   catalog = null,
+  nopeSeconds = null,
   onInspectCard = null,
 }) {
+  const defaultDurationMs = (
+    typeof nopeSeconds === 'number' && Number.isFinite(nopeSeconds) && nopeSeconds > 0
+      ? nopeSeconds
+      : NOPE_SECONDS
+  ) * 1000
+  const durationMs = (
+    typeof win?.duration_ms === 'number' && Number.isFinite(win.duration_ms) && win.duration_ms > 0
+      ? win.duration_ms
+      : defaultDurationMs
+  )
+
   const windowKey = win
-    ? `${win.actor}:${win.card?.id || win.card?.type || ''}:${win.stacked ?? 0}:${win.ends_ms ?? ''}:${win.as_type || ''}`
+    ? `${win.actor}:${win.card?.id || win.card?.type || ''}:${win.stacked ?? 0}:${win.ends_ms ?? ''}:${win.duration_ms ?? ''}:${win.as_type || ''}`
     : ''
 
-  const anchorRef = useRef({ key: '', startLocal: 0, initialMs: NOPE_SECONDS * 1000 })
-  const [remainingMs, setRemainingMs] = useState(NOPE_SECONDS * 1000)
+  const anchorRef = useRef({ key: '', startLocal: 0, initialMs: durationMs })
+  const [remainingMs, setRemainingMs] = useState(durationMs)
   const [submittedKey, setSubmittedKey] = useState('')
 
   // Khi server trả lỗi (vd bị mù bấm Nope nhưng không có lá Nope), mở khoá lại nút ngay
@@ -39,7 +51,7 @@ export default function NopeBar({
       return undefined
     }
     const nowLocal = Date.now()
-    let initialMs = NOPE_SECONDS * 1000
+    let initialMs = durationMs
     if (typeof win.remaining_ms === 'number' && Number.isFinite(win.remaining_ms)) {
       initialMs = Math.max(0, win.remaining_ms)
     } else if (typeof win.server_now_ms === 'number' && typeof win.ends_ms === 'number') {
@@ -55,7 +67,7 @@ export default function NopeBar({
       setRemainingMs(Math.max(0, anchorRef.current.initialMs - elapsed))
     }, 100)
     return () => clearInterval(t)
-  }, [windowKey, win])
+  }, [windowKey, win, durationMs])
 
   if (!win) return null
 
@@ -157,7 +169,7 @@ export default function NopeBar({
 
       <div
         className="nope-progress"
-        style={{ transform: `scaleX(${Math.min(1, Math.max(0, secs / NOPE_SECONDS))})` }}
+        style={{ transform: `scaleX(${Math.min(1, Math.max(0, remainingMs / durationMs))})` }}
       />
     </div>
   )

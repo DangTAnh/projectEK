@@ -59,6 +59,11 @@ def test_ws_lobby_and_start():
             client.websocket_connect(f"/ws/{code}?name=Binh") as b:
         va = _recv_state(a)
         assert va["phase"] == "lobby"
+        assert va["host"] == "An"
+        b.send_json({"action": "toggle_ready"})
+        vb = _recv_state(b)
+        while "Binh" not in vb.get("ready", []):
+            vb = _recv_state(b)
         a.send_json({"action": "start"})
         got_a = _recv_state(a)
         while got_a.get("phase") != "playing":
@@ -88,6 +93,11 @@ def test_ws_spectator_rematch_code_and_preload_smoke():
             _recv_state(a)
             _recv_state(b)
             _recv_state(a)
+
+            b.send_json({"action": "toggle_ready"})
+            vb = _recv_state(b)
+            while "Binh" not in vb.get("ready", []):
+                vb = _recv_state(b)
 
             a.send_json({"action": "start", "preload": True})
             va = _recv_state(a)

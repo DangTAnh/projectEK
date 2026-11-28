@@ -166,10 +166,6 @@
   background: rgba(242, 92, 59, 0.1);
 }
 
-.custom-card-row.auto {
-  opacity: 0.78;
-}
-
 .custom-card-thumb {
   width: 38px;
   height: 52px;
@@ -255,16 +251,6 @@
 .custom-card-stepper input::-webkit-inner-spin-button {
   -webkit-appearance: none;
   margin: 0;
-}
-
-.custom-card-auto-pill {
-  flex: none;
-  font-size: 11px;
-  font-weight: 800;
-  padding: 3px 8px;
-  border-radius: 999px;
-  background: rgba(255, 238, 218, 0.08);
-  color: var(--muted);
 }
 
 .custom-desk-empty {
