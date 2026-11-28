@@ -468,6 +468,7 @@ input:focus {
 
 /* ─────────────── TOPBAR & CAT SEAT STRIP ─────────────── */
 .topbar {
+  position: relative; z-index: 35;
   display: flex; align-items: center; gap: 12px; flex: none;
   margin: 0 -12px;
   padding: 5px 14px 7px;
