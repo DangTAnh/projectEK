@@ -34,6 +34,7 @@ import {
   validateCombo,
 } from './utils/cardCatalog.js'
 import { isMuted, playSfx, setMuted, warmUpSfx } from './utils/sfx.js'
+import { playCardVoice, playVoice, preloadVoices, stopVoice, warmUpVoice } from './utils/voice.js'
 
 const TERMINAL_CLOSE_CODES = new Set([4001, 4401, 4403, 4404])
 const MAX_RETRIES = 20
@@ -236,7 +237,11 @@ export default function Room({ code }) {
   const turnTimerAnchorRef = useRef(null)
   const lastTickKeyRef = useRef('')
   const loadingSentRef = useRef(false)
-  const prevNopeKeyRef = useRef('')
+  const prevNopeKeyRef = useRef(null)
+  const prevNopeOpenKeyRef = useRef(null)
+  const prevNopeStackedRef = useRef(0)
+  const voicedCardRef = useRef(null)
+  const voicesPreloadedRef = useRef(false)
   const prevGraveTopIdRef = useRef(undefined)
   const slamTimerRef = useRef(null)
   const transferTimerRef = useRef(null)
@@ -265,7 +270,10 @@ export default function Room({ code }) {
 
   // Khởi tạo AudioContext & noise buffer sẵn ở lần tương tác đầu tiên để tránh khựng frame nổ đầu
   useEffect(() => {
-    const unlock = () => warmUpSfx()
+    const unlock = () => {
+      warmUpSfx()
+      warmUpVoice()
+    }
     window.addEventListener('pointerdown', unlock, { once: true, passive: true })
     window.addEventListener('keydown', unlock, { once: true, passive: true })
   return () => {
@@ -303,6 +311,7 @@ export default function Room({ code }) {
     clearTimeout(deckLitTimerRef.current)
     clearTimeout(turnBannerTimerRef.current)
     dragCleanupRef.current?.()
+    stopVoice()
   }, [])
 
   const showInfo = useCallback((msg) => {
@@ -435,12 +444,26 @@ export default function Room({ code }) {
             setEpicFx(null)
             clearTimeout(shakeTimerRef.current)
             setShake(false)
+            stopVoice()
+            voicedCardRef.current = null
+            prevNopeStackedRef.current = 0
           }
 
+          if (nextView.phase === 'playing' && !voicesPreloadedRef.current) {
+            voicesPreloadedRef.current = true
+            preloadVoices(['your_turn', 'skip', 'attack', 'seethefuture', 'nope', 'defuse', 'shuffle'])
+          }
+
+          let voicePlayedThisFrame = false
           if (triggeredBoom) {
             const { who, variant } = triggeredBoom
             setBoom({ who, variant, key: Date.now() })
             playSfx(variant === 'imploding' ? 'implode' : variant === 'devilcat' ? 'hellfire' : 'boom')
+            playVoice(
+              variant === 'imploding' ? 'implodingkitten' : variant === 'devilcat' ? 'devilcat' : 'explodingkitten',
+              { priority: 3 },
+            )
+            voicePlayedThisFrame = true
             clearTimeout(boomTimerRef.current)
             boomTimerRef.current = setTimeout(() => setBoom(null), variant === 'exploding' ? 2150 : 2450)
             setShake(true)
@@ -448,20 +471,34 @@ export default function Room({ code }) {
             shakeTimerRef.current = setTimeout(() => setShake(false), 650)
           }
 
+          const nextIsSpectator = !!nextView.you?.spectator
+
           // Âm thanh đổi pha / lượt / banner lượt giữa bàn / cửa sổ Nope
           if (prevPhase === 'playing' && nextView.phase === 'ended') {
             playSfx('win')
             setEndedDismissed(false)
+            const endedByMyBoom = Boolean(triggeredBoom && triggeredBoom.who === name)
+            const endDelay = triggeredBoom ? 1100 : 250
+            if (nextView.winner && nextView.winner === name) {
+              playVoice('victory', { delayMs: endDelay, priority: 3 })
+              voicePlayedThisFrame = true
+            } else if (!nextIsSpectator && !endedByMyBoom && !nextView.you?.alive && !triggeredBoom) {
+              playVoice('eliminated', { delayMs: 250, priority: 3 })
+              voicePlayedThisFrame = true
+            } else if (!endedByMyBoom && nextView.winner) {
+              playVoice('victory', { delayMs: endDelay, priority: 3 })
+              voicePlayedThisFrame = true
+            }
           } else if (prevPhase === 'ended' && nextView.phase !== 'ended') {
             setEndedDismissed(false)
           }
           prevPhaseRef.current = nextView.phase
 
-          const nextIsSpectator = !!nextView.you?.spectator
           const nextTurn = nextView.phase === 'playing' ? (nextView.turn?.current || '') : ''
           const nextTurnsLeft = nextView.turn?.turns_left ?? 1
           const nextTurnKey = nextTurn ? `${nextTurn}:${nextTurnsLeft}` : ''
           const enteredPlaying = prevPhase === 'lobby' || prevPhase === 'loading' || prevPhase === 'ended'
+          let shouldPlayYourTurn = false
 
           if (nextView.phase === 'playing' && nextTurn) {
             const turnChanged = prevTurnKeyRef.current !== null && prevTurnKeyRef.current !== nextTurnKey
@@ -477,6 +514,7 @@ export default function Room({ code }) {
               turnBannerTimerRef.current = setTimeout(() => setTurnBanner(null), 1550)
               if (isMine) {
                 playSfx('turn')
+                shouldPlayYourTurn = true
               }
             }
             prevTurnKeyRef.current = nextTurnKey
@@ -508,11 +546,39 @@ export default function Room({ code }) {
           }
 
           const nw = nextView.nope_window
-          const nwKey = nw ? `${nw.actor}:${nw.card?.id || ''}:${nw.stacked ?? 0}` : ''
-          if (nw && nwKey !== prevNopeKeyRef.current && (nw.stacked ?? 0) > 0) {
-            playSfx('nope')
+          const nwStacked = nw?.stacked ?? 0
+          const nwKey = nw ? `${nw.actor}:${nw.card?.id || ''}:${nwStacked}` : ''
+          const nwOpenKey = nw ? `${nw.actor}:${nw.card?.id || ''}:${nw.as_type || ''}` : ''
+          if (nextView.phase === 'lobby' || nextView.phase === 'loading') {
+            prevNopeKeyRef.current = ''
+            prevNopeOpenKeyRef.current = ''
+            prevNopeStackedRef.current = 0
+          } else if (prevNopeKeyRef.current === null) {
+            prevNopeKeyRef.current = nwKey
+            prevNopeOpenKeyRef.current = nwOpenKey
+            prevNopeStackedRef.current = nwStacked
+          } else {
+            if (!nw && prevNopeStackedRef.current > 0 && prevNopeStackedRef.current % 2 === 1) {
+              voicedCardRef.current = null
+            }
+            if (nw && nwKey !== prevNopeKeyRef.current && nwStacked > 0) {
+              playSfx('nope')
+              playVoice(nwStacked % 2 === 1 ? 'nope' : 'yup', { priority: 2 })
+              voicePlayedThisFrame = true
+            } else if (nw && nwOpenKey !== prevNopeOpenKeyRef.current && nwStacked === 0 && nw.card) {
+              const isComboPlay = /đánh bộ (?:đôi|ba)\b/.test(newLines.join('\n'))
+              if (!isComboPlay) {
+                const prio = EPIC_CARD_TYPES.has(nw.card.type) ? 2 : 1
+                if (playCardVoice(nw.card.type, nw.card.variant, { priority: prio })) {
+                  voicedCardRef.current = { cardId: nw.card.id, cardType: nw.card.type }
+                  voicePlayedThisFrame = true
+                }
+              }
+            }
+            prevNopeKeyRef.current = nwKey
+            prevNopeOpenKeyRef.current = nwOpenKey
+            prevNopeStackedRef.current = nwStacked
           }
-          prevNopeKeyRef.current = nwKey
 
           // Bàn tay đập thẻ xuống chồng bài bỏ khi xuất hiện lá mới ở đỉnh grave
           const nextTop = nextView.grave_top?.[0] || null
@@ -535,6 +601,19 @@ export default function Room({ code }) {
             setSlam({ key: Date.now(), isMine: isMineSlam, cardType: nextTop.type })
             clearTimeout(slamTimerRef.current)
             slamTimerRef.current = setTimeout(() => setSlam(null), 720)
+
+            const wasWastedBlind = /đánh trượt trúng|tự đánh nhầm/.test(newestLine)
+            if (
+              !nw
+              && !wasWastedBlind
+              && (nextTop.type === 'illtakethat' || nextTop.type === 'drawfromthebottom')
+              && voicedCardRef.current?.cardId !== nextTopId
+            ) {
+              if (playCardVoice(nextTop.type, nextTop.variant, { priority: 1 })) {
+                voicedCardRef.current = { cardId: nextTopId, cardType: nextTop.type }
+                voicePlayedThisFrame = true
+              }
+            }
           } else if (!nextTopId) {
             prevGraveTopIdRef.current = null
           }
@@ -562,6 +641,7 @@ export default function Room({ code }) {
               let latestTransfer = null
               const newActions = []
               let latestEpic = null
+              let fxVoiceCandidate = null
               for (const ev of newFx) {
                 if (ev.kind === 'draw' || ev.kind === 'transfer' || ev.kind === 'put_deck' || ev.kind === 'receive') {
                   latestTransfer = ev
@@ -574,6 +654,28 @@ export default function Room({ code }) {
                 ) {
                   newActions.push(ev)
                 }
+
+                if (ev.kind === 'defuse' && ev.card_type) {
+                  fxVoiceCandidate = { cardType: ev.card_type, variant: null, priority: 2 }
+                } else if (ev.kind === 'card_fx' && ev.card_type) {
+                  if (ev.card_type === 'imploding_arm') {
+                    fxVoiceCandidate = { cue: 'implodingkitten', priority: 2 }
+                  } else if (ev.card_type === 'zombiekitten') {
+                    // Đã phát voice lúc giải bom bằng Zombie Kitten (kind === 'defuse')
+                  } else if (voicedCardRef.current && voicedCardRef.current.cardType === ev.card_type) {
+                    voicedCardRef.current = null
+                  } else {
+                    const prio = EPIC_CARD_TYPES.has(ev.card_type) ? 2 : 1
+                    fxVoiceCandidate = { cardType: ev.card_type, variant: null, priority: prio }
+                  }
+                }
+              }
+
+              if (fxVoiceCandidate && !triggeredBoom) {
+                const played = fxVoiceCandidate.cue
+                  ? playVoice(fxVoiceCandidate.cue, { priority: fxVoiceCandidate.priority })
+                  : playCardVoice(fxVoiceCandidate.cardType, fxVoiceCandidate.variant, { priority: fxVoiceCandidate.priority })
+                if (played) voicePlayedThisFrame = true
               }
 
               if (latestTransfer) {
@@ -676,6 +778,10 @@ export default function Room({ code }) {
                 playSfx(epicSfxForCard(latestEpic.card_type))
               }
             }
+          }
+
+          if (shouldPlayYourTurn && nextView.phase === 'playing') {
+            playVoice('your_turn', { delayMs: voicePlayedThisFrame ? 1100 : 120, priority: 1 })
           }
 
           setView(nextView)
@@ -1175,6 +1281,7 @@ export default function Room({ code }) {
 
   function handleLeaveRoom() {
     leavingRef.current = true
+    stopVoice()
     if ((isSpectator || view?.phase === 'lobby' || view?.phase === 'ended') && connected && wsRef.current?.readyState === 1) {
       removeSessionToken(code, name)
       if (roomCodeDisplay !== code) removeSessionToken(roomCodeDisplay, name)
@@ -1204,6 +1311,7 @@ export default function Room({ code }) {
     const next = !muted
     setMutedState(next)
     setMuted(next)
+    if (next) stopVoice()
     showInfo(next ? 'Đã tắt âm thanh' : 'Đã bật âm thanh')
   }
 

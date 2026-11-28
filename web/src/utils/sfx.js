@@ -2,6 +2,7 @@
 import { store } from '../api.js'
 
 const MUTE_KEY = 'ek_sfx_muted'
+const muteListeners = new Set()
 let ctx = null
 let cachedNoiseBuf = null
 let cachedNoiseCtx = null
@@ -46,8 +47,18 @@ export function isMuted() {
   return store.get(MUTE_KEY) === '1'
 }
 
+export function onMuteChange(fn) {
+  if (typeof fn !== 'function') return () => {}
+  muteListeners.add(fn)
+  return () => muteListeners.delete(fn)
+}
+
 export function setMuted(muted) {
-  store.set(MUTE_KEY, muted ? '1' : '0')
+  const next = Boolean(muted)
+  store.set(MUTE_KEY, next ? '1' : '0')
+  for (const fn of muteListeners) {
+    try { fn(next) } catch { /* ignore listener error */ }
+  }
 }
 
 function tone(ac, { freq = 440, endFreq = null, type = 'sine', dur = 0.12, gain = 0.08, delay = 0 }) {
