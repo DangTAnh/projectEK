@@ -5,6 +5,7 @@ import CardView from './components/CardView.jsx'
 import PlayerList from './components/PlayerList.jsx'
 import PendingPanel from './components/PendingPanel.jsx'
 import NopeBar from './components/NopeBar.jsx'
+import ClairvoyanceBar from './components/ClairvoyanceBar.jsx'
 import CardPickerModal from './components/CardPickerModal.jsx'
 import ZoomModal from './components/ZoomModal.jsx'
 import ActionLog from './components/ActionLog.jsx'
@@ -1220,7 +1221,7 @@ export default function Room({ code }) {
 
   const isMyTurn = !isSpectator && !!view && view.turn?.current === name && !!me?.alive && view.phase === 'playing'
   const myPending = !isSpectator && view?.pending && view.pending.owner === name ? view.pending : null
-  const canDraw = connected && isMyTurn && !view?.pending && !view?.nope_window
+  const canDraw = connected && isMyTurn && !view?.pending && !view?.nope_window && !view?.clairvoyance_window
   const deckGlow = canDraw || deckLit
   const givePending = !!myPending && myPending.kind === 'pick_card'
     && myPending.data?.source === 'own_hand'
@@ -1255,13 +1256,24 @@ export default function Room({ code }) {
   const comboCheck = useMemo(() => validateCombo(me?.blind ? [] : selectedCardList), [me?.blind, selectedCardList])
 
   const canClairvoyance = Boolean(me?.can_clairvoyance)
-  const hasClairvoyanceInHand = !me?.blind && (me?.hand || []).some((c) => c.type === 'clairvoyance')
+  const clairvoyanceCard = !me?.blind ? ((me?.hand || []).find((c) => c.type === 'clairvoyance') || null) : null
+  const lastCvLostSeqRef = useRef(0)
+
+  useEffect(() => {
+    const lost = me?.clairvoyance_lost
+    if (lost?.seq && lost.seq > lastCvLostSeqRef.current) {
+      lastCvLostSeqRef.current = lost.seq
+      setInfoToast(`🌫️ ${lost.message || 'Vị trí bom đã bị xáo trộn'}`)
+      const t = setTimeout(() => setInfoToast(''), 3500)
+      return () => clearTimeout(t)
+    }
+    return undefined
+  }, [me?.clairvoyance_lost?.seq, me?.clairvoyance_lost?.message])
 
   const canPlay = useCallback((card) => (
-    connected && isMyTurn && !view?.pending && !view?.nope_window
-      && card.type !== 'nope' && !UNPLAYABLE_TYPES.includes(card.type)
-      && (card.type !== 'clairvoyance' || canClairvoyance)
-  ), [connected, isMyTurn, view?.pending, view?.nope_window, canClairvoyance])
+    connected && isMyTurn && !view?.pending && !view?.nope_window && !view?.clairvoyance_window
+      && card.type !== 'nope' && card.type !== 'clairvoyance' && !UNPLAYABLE_TYPES.includes(card.type)
+  ), [connected, isMyTurn, view?.pending, view?.nope_window, view?.clairvoyance_window])
 
   const playOne = useCallback((card, forceNow = false) => {
     if (!connected) {
@@ -1497,6 +1509,10 @@ export default function Room({ code }) {
 
   function toggleSelect(id) {
     if (!me?.alive) return
+    if (!me?.blind && !givePending) {
+      const targetCard = (me?.hand || []).find((c) => c.id === id)
+      if (targetCard?.type === 'clairvoyance' && !canClairvoyance) return
+    }
     if (me?.blind) {
       setSelected((sel) => (sel.includes(id) ? [] : [id]))
       return
@@ -1512,7 +1528,7 @@ export default function Room({ code }) {
       return canClairvoyance && !view.nope_window
     }
     return canPlay(card)
-      || (me.alive && ANYTIME_TYPES.includes(card.type) && !view.nope_window && !view.pending)
+      || (me.alive && ANYTIME_TYPES.includes(card.type) && !view.nope_window && !view.pending && !view.clairvoyance_window)
   }
 
   function startDrag(e, card) {
@@ -1650,7 +1666,7 @@ export default function Room({ code }) {
 
   const hasDeadAnytime = !me.alive && !me.blind && (me.hand || []).some(
     (c) => (c.type === 'clairvoyance' && canClairvoyance && !view.nope_window)
-      || (c.type === 'feedthedead' && !view.pending && !view.nope_window),
+      || (c.type === 'feedthedead' && !view.pending && !view.nope_window && !view.clairvoyance_window),
   )
   const isDeadLocked = !me.alive && !hasDeadAnytime
 
@@ -1933,6 +1949,15 @@ export default function Room({ code }) {
         onInspectCard={setZoom}
       />
 
+      <ClairvoyanceBar
+        window={view.clairvoyance_window}
+        hidden={Boolean(view.nope_window)}
+        clairvoyanceCard={clairvoyanceCard}
+        send={send}
+        connected={connected}
+        isSpectator={isSpectator}
+      />
+
       {view.phase !== 'lobby' && view.phase !== 'loading' && (
       <div className={`main-cols ${logCollapsed ? 'log-collapsed' : ''} ${isSpectator ? 'is-spectator' : ''}`}>
         <div
@@ -2022,8 +2047,40 @@ export default function Room({ code }) {
                 {view.deck_top
                   ? <CardView small card={view.deck_top} catalog={catalog} />
                   : <div className="card-back" />}
+                {(me.tracked_bombs?.length > 0) && (
+                  <div className="deck-ghost-layer" aria-hidden="true">
+                    {me.tracked_bombs.map((b, idx) => {
+                      const denom = Math.max(view.deck_count || 1, b.position, 1)
+                      const topPct = denom <= 1
+                        ? 14
+                        : Math.min(88, Math.max(10, ((b.position - 1) / (denom - 1)) * 76 + 10))
+                      return (
+                        <div
+                          key={`${b.position}-${b.type}-${idx}`}
+                          className={`deck-ghost-line ${b.position === 1 ? 'is-critical' : ''}`}
+                          style={{ top: `${topPct}%` }}
+                        >
+                          <i className="deck-ghost-eye" />
+                        </div>
+                      )
+                    })}
+                  </div>
+                )}
                 <span>{view.deck_count}</span>
               </div>
+              {(me.tracked_bombs?.length > 0) && (
+                <div className="deck-ghost-badges" role="status" aria-live="polite">
+                  {me.tracked_bombs.map((b, idx) => (
+                    <div
+                      key={`${b.position}-${b.type}-${idx}`}
+                      className={`deck-ghost-badge ${b.position === 1 ? 'is-critical' : ''}`}
+                      title={`Clairvoyance: ${b.type === 'implodingkitten' ? 'Imploding Kitten' : 'Exploding Kitten'} ở lá thứ #${b.position} từ đỉnh`}
+                    >
+                      👁️ Bom ở lá #{b.position}{b.position === 1 ? ' · ĐỈNH!' : ''}
+                    </div>
+                  ))}
+                </div>
+              )}
               {canDraw && <div className="pile-hotkey">[D]</div>}
               <div className="pile-caption">DECK · {view.deck_count}</div>
             </div>
@@ -2076,7 +2133,6 @@ export default function Room({ code }) {
 
           <RevealedFutureStrip cards={view.revealed} catalog={catalog} onInspectCard={setZoom} />
 
-          <BombRadarStrip positions={me.bomb_positions} deckCount={view.deck_count} />
           {me.illtake_by && (
             <div className="bomb-info trap-banner">
               <RealIcon name="trap" size={16} /> Lá rút kế tiếp của bạn thuộc về <b>{me.illtake_by}</b>!
@@ -2119,7 +2175,6 @@ export default function Room({ code }) {
         connected={connected}
         overHo={!!drag?.overHo}
         isBlind={!!me.blind}
-        canClairvoyance={canClairvoyance && hasClairvoyanceInHand}
         catalog={catalog}
         peekCards={me.peek}
         onInspectCard={setZoom}
@@ -2319,10 +2374,12 @@ export default function Room({ code }) {
                 : (n > 12 ? 0.6 : n > 9 ? 1.0 : n > 6 ? 1.5 : 2.1)
               const isSelected = selected.includes(c.id)
               const playableNow = canPlay(c)
+              const isClairvoyanceLocked = c.type === 'clairvoyance' && !canClairvoyance && !givePending
+              const isClairvoyanceReady = c.type === 'clairvoyance' && canClairvoyance && !view.nope_window
               const anytimeOffTurn = connected && !view.nope_window && (
                 c.type === 'clairvoyance'
-                  ? (canClairvoyance && !playableNow)
-                  : (!isMyTurn && !view.pending && (me.alive || c.type === 'feedthedead') && ANYTIME_TYPES.includes(c.type))
+                  ? isClairvoyanceReady
+                  : (!isMyTurn && !view.pending && !view.clairvoyance_window && (me.alive || c.type === 'feedthedead') && ANYTIME_TYPES.includes(c.type))
               )
               const isMarkedCard = me.marked?.id === c.id
               const dimOnTurn = canDraw && !playableNow && !isSelected && selected.length === 0
@@ -2340,11 +2397,12 @@ export default function Room({ code }) {
                 >
                   <div
                     role="button"
-                    tabIndex={isDeadLocked ? -1 : 0}
-                    aria-disabled={isDeadLocked || undefined}
+                    tabIndex={(isDeadLocked || isClairvoyanceLocked) ? -1 : 0}
+                    aria-disabled={(isDeadLocked || isClairvoyanceLocked) || undefined}
                     aria-pressed={isSelected}
-                    aria-label={`${cardName}${isMarkedCard ? ' (đang bị Mark)' : ''}${isSelected ? ' (đã chọn)' : ''}`}
-                    className={`hand-card ${isSelected ? 'selected' : ''} ${dealIds.has(c.id) ? 'dealt' : ''} ${drag?.card.id === c.id ? 'dragging' : ''} ${dimOnTurn ? 'card-dim' : ''}`}
+                    aria-label={`${cardName}${isMarkedCard ? ' (đang bị Mark)' : ''}${isClairvoyanceLocked ? ' (chưa mở khóa — chờ người khác đặt bom)' : ''}${isSelected ? ' (đã chọn)' : ''}`}
+                    title={isClairvoyanceLocked ? 'Chỉ dùng được khi người khác vừa đặt bom vào deck' : undefined}
+                    className={`hand-card ${isSelected ? 'selected' : ''} ${dealIds.has(c.id) ? 'dealt' : ''} ${drag?.card.id === c.id ? 'dragging' : ''} ${isClairvoyanceReady ? 'card-clairvoyance-ready' : ''} ${isClairvoyanceLocked ? 'card-locked' : (dimOnTurn ? 'card-dim' : '')}`.trim()}
                     onPointerDown={(e) => startDrag(e, c)}
                     onMouseMove={tilt}
                     onMouseLeave={untilt}

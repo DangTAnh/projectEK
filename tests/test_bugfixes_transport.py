@@ -1593,3 +1593,54 @@ def test_room_chat_broadcast_spectator_validation_and_rate_limit():
         room._cancel_timers()
 
     asyncio.run(flow())
+
+
+def test_clairvoyance_reaction_window_room_timer_and_spectator_privacy():
+    from server.engine.cards import Card
+    from server.rooms import Room
+
+    async def flow():
+        room = Room("CLRV")
+        ws_a, ws_b, ws_s = StubSocket(), StubSocket(), StubSocket()
+        tok_a = room.register("An", ws_a)
+        tok_b = room.register("Binh", ws_b)
+        await room.handle("Binh", {"action": "toggle_ready", "ready": True}, ws_b, tok_b)
+        await room.handle("An", {"action": "start"}, ws_a, tok_a)
+        room.register("Spec", ws_s)
+
+        g = room.game
+        g.turn_index = g.order.index("An")
+        g.players["An"].hand.append(Card(id="defuse.0.cvrt", type="defuse", variant=0))
+        cv = Card(id="clairvoyance.0.cvrt", type="clairvoyance", variant=0)
+        g.players["Binh"].hand.append(cv)
+        g.deck.cards.append(Card(id="explodingkitten.0.cvrt", type="explodingkitten", variant=0))
+
+        # An rút bom, Defuse, đặt vào index 2 (#3 từ đỉnh) -> mở cửa sổ Clairvoyance + timer
+        await room.handle("An", {"action": "draw"}, ws_a, tok_a)
+        await room.handle("An", {"action": "respond", "payload": {"index": 2}}, ws_a, tok_a)
+
+        vb = room._view_for("Binh")
+        va = room._view_for("An")
+        vs = room._view_for("Spec")
+        assert vb["clairvoyance_window"] is not None
+        assert vb["clairvoyance_window"]["you_can_act"] is True
+        assert va["clairvoyance_window"]["you_can_act"] is False
+        assert vs["clairvoyance_window"]["you_can_act"] is False
+        assert room._clairvoyance_task is not None
+        assert vb["turn_timer"] is None  # tạm dừng timer lượt khi đang mở cửa sổ Clairvoyance
+
+        # Binh kích hoạt Clairvoyance -> mở cửa sổ Nope, tạm dừng timer Clairvoyance
+        await room.handle("Binh", {"action": "play_now", "card_id": cv.id}, ws_b, tok_b)
+        assert g.nope is not None
+        assert room._clairvoyance_task is None
+
+        # An pass Nope -> Clairvoyance có hiệu lực, cửa sổ đóng, chỉ Binh thấy tracked_bombs
+        await room.handle("An", {"action": "pass_nope"}, ws_a, tok_a)
+        assert g.clairvoyance_window is None
+        assert room._view_for("Binh")["you"]["tracked_bombs"] == [{"position": 3, "type": "explodingkitten"}]
+        assert "tracked_bombs" not in room._view_for("An")["you"]
+        assert "tracked_bombs" not in room._view_for("Spec")["you"]
+
+        room._cancel_timers()
+
+    asyncio.run(flow())

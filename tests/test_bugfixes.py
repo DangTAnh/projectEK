@@ -371,15 +371,18 @@ def test_dead_player_anytime_limits():
     give(g, other, "shufflenow")
     with pytest.raises(GameError):
         g.play_now(other, hand_ids(g, other)[-1])
-    # Người chết vẫn đánh được Clairvoyance khi người khác đang Defuse đặt bom vào deck
+    # Người chết vẫn đánh được Clairvoyance trong cửa sổ phản ứng sau khi người khác đặt bom
     give(g, first, "defuse")
+    cv = give(g, other, "clairvoyance")
     g.debug_put_deck("explodingkitten", index=0)
     g.draw(first)
-    assert g.pending is not None and g.pending["kind"] == "pick_index"
-    cv = give(g, other, "clairvoyance")
+    g.respond(first, {"index": 1})
+    assert g.clairvoyance_window is not None
+    assert g.view(other)["you"]["can_clairvoyance"] is True
     g.play_now(other, cv.id)
     all_pass(g)
-    g.respond(first, {"index": 1})
+    assert g.clairvoyance_window is None
+    assert g.view(other)["you"]["tracked_bombs"] == [{"position": 2, "type": "explodingkitten"}]
     assert g.view(other)["you"]["bomb_positions"] == [2]
 
 

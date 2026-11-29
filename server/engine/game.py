@@ -58,13 +58,15 @@ class Game:
         self._cont = None
         self.nope: dict | None = None        # {actor, card, stack:[Card], responded:set, effect}
         self.nope_deadline: float | None = None  # Room gán epoch seconds
+        self.clairvoyance_window: dict | None = None  # cửa sổ phản ứng sau khi đặt bom vào deck
+        self.clairvoyance_deadline: float | None = None  # Room gán epoch seconds
         self.revealed: list[Card] = []
         self.private_peeks: dict[str, list[dict]] = {}  # name -> cards chỉ người đó thấy
         self.private_peek_meta: dict[str, dict] = {}  # name -> {seq, source, from}
         self._peek_seq = 0
-        self.clairvoyance_targets: dict[str, set[str]] = {}  # watcher -> bomb card IDs đã soi
-        self._pending_clairvoyance: set[str] = set()  # watcher đang soi lượt đặt bom hiện tại
-        self._last_bomb_insert: dict | None = None  # {placer, bomb_id, label} vừa đặt gần nhất
+        self.clairvoyance_targets: dict[str, set[str]] = {}  # watcher -> trackedBombId set
+        self._clairvoyance_lost_seq = 0
+        self._clairvoyance_lost: dict[str, dict] = {}  # watcher -> {seq, message}
         self.log: list[str] = []  # tương thích: chỉ dòng công khai
         self.private_log: dict[str, list[str]] = {}  # name -> dòng log chỉ người đó thấy
         self.log_entries: list[tuple[int, str, str | None]] = []  # (seq, text, viewer)
@@ -179,75 +181,113 @@ class Game:
                 meta["from"] = shared_by
             self.private_peek_meta[name] = meta
 
+    def _invalidate_clairvoyance(self, *, keep_viewers: set[str] | None = None) -> None:
+        """Hủy dấu trackedBombId khi thứ tự bộ bài bị xáo/thay đổi mà watcher không được nhìn."""
+        keep = keep_viewers or set()
+        deck_ids = {c.id for c in self.deck.cards}
+        for watcher in list(self.clairvoyance_targets):
+            if watcher in keep:
+                continue
+            watched = self.clairvoyance_targets.pop(watcher, set())
+            if watched & deck_ids:
+                self._clairvoyance_lost_seq += 1
+                self._clairvoyance_lost[watcher] = {
+                    "seq": self._clairvoyance_lost_seq,
+                    "message": "Vị trí bom đã bị xáo trộn",
+                }
+                self._say("🌫️ Clairvoyance: Vị trí bom đã bị xáo trộn!", private=watcher)
+
     def _shuffle_deck(self) -> None:
         self.deck.shuffle()
-        self.clairvoyance_targets.clear()
-        self._last_bomb_insert = None
-
-    def _is_clairvoyance_pending_for(self, name: str) -> bool:
-        """True khi người chơi KHÁC đang ở bước pick_index đặt bom sau Defuse/Zombie Kitten."""
-        if self.pending is None or self.pending.get("kind") != "pick_index":
-            return False
-        reason = (self.pending.get("data") or {}).get("reason")
-        if reason not in CLAIRVOYANCE_INSERT_REASONS:
-            return False
-        return self.pending.get("owner") != name
+        self._invalidate_clairvoyance()
 
     def _can_play_clairvoyance(self, name: str) -> bool:
-        """Clairvoyance chỉ dùng khi người khác đang đặt bom sau Defuse/Zombie Kitten hoặc vừa đặt xong."""
+        """Clairvoyance chỉ mở khóa trong cửa sổ phản ứng ngay sau khi người khác đặt bom vào deck."""
         if self.phase != "playing" or self.nope is not None:
             return False
-        if self._is_clairvoyance_pending_for(name):
-            return name not in self._pending_clairvoyance
-        if self.pending is not None:
+        cw = self.clairvoyance_window
+        if cw is None:
             return False
-        last = self._last_bomb_insert
-        if not last or last.get("placer") == name:
-            return False
-        bomb_id = last.get("bomb_id")
-        if not bomb_id or not any(c.id == bomb_id for c in self.deck.cards):
-            return False
-        return bomb_id not in self.clairvoyance_targets.get(name, set())
+        return name != cw["placer"] and name not in cw["activated"]
 
-    def _apply_clairvoyance(self, actor: Player) -> None:
-        self._emit_fx("card_fx", actor=actor.name, card_type="clairvoyance")
-        if self._is_clairvoyance_pending_for(actor.name):
-            owner = self.pending["owner"]
-            self._pending_clairvoyance.add(actor.name)
-            self._say(f"🔮 {actor.name} dùng Clairvoyance — đang nhìn lén vị trí {owner} đặt bom vào deck!")
+    def _clairvoyance_eligible_holders(self) -> list[str]:
+        cw = self.clairvoyance_window
+        if cw is None:
+            return []
+        placer = cw["placer"]
+        return [
+            n for n in self.order
+            if n != placer
+            and n not in cw["activated"]
+            and n not in cw["passed"]
+            and self.players[n].has_type("clairvoyance")
+        ]
+
+    def clairvoyance_all_responded(self) -> bool:
+        return self.clairvoyance_window is not None and not self._clairvoyance_eligible_holders()
+
+    def pass_clairvoyance(self, name: str) -> None:
+        """Bỏ qua cửa sổ phản ứng Clairvoyance."""
+        self._require(self.phase == "playing", "Ván chưa/không diễn ra")
+        self._require(self.nope is None, "Đang có cửa sổ Nope")
+        self._require(self.clairvoyance_window is not None, "Không có cửa sổ Clairvoyance")
+        cw = self.clairvoyance_window
+        self._require(name != cw["placer"], "Người đặt bom không cần phản hồi")
+        self._require(name not in cw["activated"], "Bạn đã dùng Clairvoyance rồi")
+        self._require(name not in cw["passed"], "Bạn đã bỏ qua rồi")
+        self._get(name)
+        cw["passed"].add(name)
+        if self.clairvoyance_all_responded():
+            self.resolve_clairvoyance_window()
+
+    def resolve_clairvoyance_window(self) -> None:
+        """Đóng cửa sổ phản ứng Clairvoyance và tiếp tục ván đấu (chuyển lượt / hồi sinh)."""
+        cw = self.clairvoyance_window
+        if cw is None:
             return
-        last = self._last_bomb_insert
-        if last and last.get("placer") != actor.name:
-            bomb_id = last["bomb_id"]
-            pos = self._bomb_position_by_id(bomb_id)
-            if pos is not None:
-                self.clairvoyance_targets.setdefault(actor.name, set()).add(bomb_id)
-                self._say(f"🔮 {actor.name} dùng Clairvoyance — soi vị trí {last['placer']} vừa đặt bom!")
-                self._say(
-                    f"🔮 Clairvoyance: {last['placer']} đã đặt {last['label']} — hiện ở vị trí #{pos} từ đỉnh deck!",
-                    private=actor.name,
-                )
-                return
-        self._say(f"🔮 {actor.name} dùng Clairvoyance nhưng không còn bom vừa đặt để soi.")
+        self.clairvoyance_window = None
+        self.clairvoyance_deadline = None
+        on_close = cw.get("on_close")
+        if on_close and self.phase == "playing":
+            on_close()
 
-    def _record_bomb_insert(self, placer: str, bomb: Card, index: int) -> None:
-        """Ghi nhận lượt chèn bom sau Defuse/Zombie Kitten & thông báo cho các watcher Clairvoyance."""
+    def _grant_clairvoyance(self, actor: Player, bomb_id: str, placer: str, label: str) -> None:
+        self._emit_fx("card_fx", actor=actor.name, card_type="clairvoyance")
+        pos = self._bomb_position_by_id(bomb_id)
+        if pos is not None:
+            self.clairvoyance_targets.setdefault(actor.name, set()).add(bomb_id)
+            self._say(f"🔮 {actor.name} dùng Clairvoyance — đánh dấu vị trí bom của {placer}!")
+            self._say(
+                f"🔮 Clairvoyance: {placer} vừa đặt {label} vào vị trí #{pos} từ đỉnh deck!",
+                private=actor.name,
+            )
+        else:
+            self._say(f"🔮 {actor.name} dùng Clairvoyance nhưng không còn bom để soi.")
+
+    def _record_bomb_insert(self, placer: str, bomb: Card, index: int, on_close) -> None:
+        """Ghi nhận lượt chèn bom (Defuse/Zombie/Imploding lần 1) & mở cửa sổ Clairvoyance nếu có người giữ thẻ."""
         label = CARD_META[bomb.type]["name"]
         pos = index + 1  # 1-based từ đỉnh deck (#1 = lá kế tiếp)
         self._say(f"{placer} đã bí mật đặt lại {label} vào deck.")
         self._say(f"Bạn đã đặt {label} vào vị trí #{pos} từ đỉnh deck.", private=placer)
-        if bomb.type == "explodingkitten":
-            self._last_bomb_insert = {"placer": placer, "bomb_id": bomb.id, "label": label}
-            watchers = sorted(w for w in self._pending_clairvoyance if w != placer)
-            self._pending_clairvoyance.clear()
-            for watcher in watchers:
-                self.clairvoyance_targets.setdefault(watcher, set()).add(bomb.id)
-                self._say(
-                    f"🔮 Clairvoyance: {placer} vừa đặt {label} vào vị trí #{pos} từ đỉnh deck!",
-                    private=watcher,
-                )
-        else:
-            self._pending_clairvoyance.clear()
+        has_holders = any(
+            n != placer and self.players[n].has_type("clairvoyance")
+            for n in self.order
+        )
+        if self.phase == "playing" and has_holders:
+            self.clairvoyance_window = {
+                "placer": placer,
+                "bomb_id": bomb.id,
+                "bomb_type": bomb.type,
+                "label": label,
+                "activated": set(),
+                "passed": set(),
+                "on_close": on_close,
+            }
+            self.clairvoyance_deadline = None
+            return
+        if on_close and self.phase == "playing":
+            on_close()
 
     def _check_win(self) -> bool:
         alives = self.alive()
@@ -257,6 +297,9 @@ class Game:
             self.pending = None
             self._cont = None
             self.nope = None
+            self.clairvoyance_window = None
+            self.clairvoyance_deadline = None
+            self.clairvoyance_targets.clear()
             self._clear_transient()
             if self.winner:
                 self._say(f"🎉 {self.winner} thắng ván này!")
@@ -442,7 +485,7 @@ class Game:
         index = max(0, min(int(resp.get("index", 0)), self.deck.size()))
         self.deck.insert(bomb, index)
         self._emit_fx("put_deck", actor=p.name, card_type=bomb.type)
-        self._record_bomb_insert(p.name, bomb, index)
+        self._record_bomb_insert(p.name, bomb, index, on_close=None)
 
     def _defuse_or_die(self, target: Player) -> None:
         used = self._consume_defuse(target)
@@ -727,6 +770,7 @@ class Game:
         self._require(self.phase == "playing", "Ván chưa/không diễn ra")
         self._require(self.pending is None, "Đang chờ quyết định")
         self._require(self.nope is None, "Đang có cửa sổ Nope")
+        self._require(self.clairvoyance_window is None, "Đang mở cửa sổ Clairvoyance")
         p = self._get(name)
         self._require(p.alive, "Bạn đã chết")
         self._require(self._is_current(p), "Chưa tới lượt bạn")
@@ -831,6 +875,7 @@ class Game:
         self._require(self.phase == "playing", "Ván chưa/không diễn ra")
         self._require(self.pending is None, "Đang chờ quyết định")
         self._require(self.nope is None, "Đang có cửa sổ Nope")
+        self._require(self.clairvoyance_window is None, "Đang mở cửa sổ Clairvoyance")
         p = self._get(name)
         self._require(p.alive and self._is_current(p), "Chưa tới lượt bạn")
         self._require(not p.blind, "Bị mù không đánh combo được")
@@ -992,6 +1037,7 @@ class Game:
         self._require(self.phase == "playing", "Ván chưa/không diễn ra")
         self._require(self.pending is None, "Đang chờ quyết định")
         self._require(self.nope is None, "Đang có cửa sổ Nope")
+        self._require(self.clairvoyance_window is None, "Đang mở cửa sổ Clairvoyance")
         p = self._get(name)
         self._require(p.alive, "Bạn đã chết")
         self._require(self._is_current(p), "Chưa tới lượt bạn")
@@ -1012,15 +1058,18 @@ class Game:
         self._require(p.alive or card.type in ("clairvoyance", "feedthedead"),
                       "Người chết chỉ dùng được Clairvoyance/Feed the Dead")
 
+        is_clairvoyance_play = False
         if meta.get("as_any_card"):
             eff_type, eff_meta = self._resolve_godcat(as_type)
             if eff_type == "clairvoyance":
                 self._require(
                     self._can_play_clairvoyance(name),
-                    "Clairvoyance chỉ dùng khi người khác vừa Defuse/Zombie Kitten đặt bom lại vào deck",
+                    "Clairvoyance chỉ dùng khi người khác vừa đặt bom vào deck",
                 )
+                is_clairvoyance_play = True
             else:
                 self._require(self.pending is None, "Đang chờ quyết định")
+                self._require(self.clairvoyance_window is None, "Đang mở cửa sổ Clairvoyance")
             if eff_meta.get("needs_dead"):
                 self._require(any(not self.players[n2].alive for n2 in self.order),
                               "Cần có người đã chết")
@@ -1045,20 +1094,39 @@ class Game:
             self._leave_hand(p, card)
             self.playmat.append({"name": name, "card": card.to_dict()})
             self._say(f"{name} dùng Godcat như {eff_meta['name']} (ngoài lượt)!")
-            effect = self._make_card_effect(p, card, eff_type, clone_beneath)
+            if is_clairvoyance_play:
+                cw = self.clairvoyance_window
+                cw["activated"].add(name)
+                cw["passed"].discard(name)
+                self.clairvoyance_deadline = None
+                bid, placer, label = cw["bomb_id"], cw["placer"], cw["label"]
+                effect = lambda pl=p, b=bid, pr=placer, lb=label: self._grant_clairvoyance(pl, b, pr, lb)
+            else:
+                effect = self._make_card_effect(p, card, eff_type, clone_beneath)
             meta = eff_meta
         else:
             if card.type == "clairvoyance":
                 self._require(
                     self._can_play_clairvoyance(name),
-                    "Clairvoyance chỉ dùng khi người khác vừa Defuse/Zombie Kitten đặt bom lại vào deck",
+                    "Clairvoyance chỉ dùng khi người khác vừa đặt bom vào deck",
                 )
+                is_clairvoyance_play = True
+                cw = self.clairvoyance_window
+                cw["activated"].add(name)
+                cw["passed"].discard(name)
+                self.clairvoyance_deadline = None
+                self._leave_hand(p, card)
+                self._to_grave(card)
+                self._say(f"{name} chơi {meta['name']} (ngoài lượt)!")
+                bid, placer, label = cw["bomb_id"], cw["placer"], cw["label"]
+                effect = lambda pl=p, b=bid, pr=placer, lb=label: self._grant_clairvoyance(pl, b, pr, lb)
             else:
                 self._require(self.pending is None, "Đang chờ quyết định")
-            self._leave_hand(p, card)
-            self._to_grave(card)
-            self._say(f"{name} chơi {meta['name']} (ngoài lượt)!")
-            effect = lambda: self._apply_anytime(p, card.type)  # noqa: E731
+                self._require(self.clairvoyance_window is None, "Đang mở cửa sổ Clairvoyance")
+                self._leave_hand(p, card)
+                self._to_grave(card)
+                self._say(f"{name} chơi {meta['name']} (ngoài lượt)!")
+                effect = lambda: self._apply_anytime(p, card.type)  # noqa: E731
         if meta.get("nopeable") and len([a for a in self.alive() if a.name != name]) > 0:
             self.nope = {
                 "actor": name,
@@ -1070,6 +1138,8 @@ class Game:
             }
             return
         effect()
+        if is_clairvoyance_play and self.clairvoyance_all_responded():
+            self.resolve_clairvoyance_window()
 
     def _make_card_effect(
         self, p: Player, card: Card, eff_type: str, clone_beneath: Card | None
@@ -1218,6 +1288,7 @@ class Game:
         self._clear_transient(actor=name)
         self._require(self.phase == "playing", "Ván chưa/không diễn ra")
         self._require(self.nope is None, "Đang có cửa sổ Nope")
+        self._require(self.clairvoyance_window is None, "Đang mở cửa sổ Clairvoyance")
         self._require(self.pending is not None, "Không có quyết định đang chờ")
         self._require(self.pending["owner"] == name, "Không phải lượt quyết định của bạn")
         self._require(isinstance(payload, dict), "Payload quyết định không hợp lệ")
@@ -1378,8 +1449,10 @@ class Game:
             self._to_grave(c)
         if noped:
             self._say(f"❌ {label} của {actor_name} bị Nope!")
-            return
-        effect()
+        else:
+            effect()
+        if self.clairvoyance_window is not None and self.nope is None and self.clairvoyance_all_responded():
+            self.resolve_clairvoyance_window()
 
     # ---------- turn flow ----------
 
@@ -1763,11 +1836,14 @@ class Game:
         index = max(0, min(int(resp.get("index", 0)), self.deck.size()))
         self.deck.insert(bomb, index)
         self._emit_fx("put_deck", actor=p.name, card_type=bomb.type)
-        self._record_bomb_insert(p.name, bomb, index)
-        if then:
-            then(p, remaining, end_after)
-            return
-        self._after_one_draw(p, remaining, end_after)
+
+        def after_window() -> None:
+            if then:
+                then(p, remaining, end_after)
+                return
+            self._after_one_draw(p, remaining, end_after)
+
+        self._record_bomb_insert(p.name, bomb, index, on_close=after_window)
 
     def _streaking_keep(self, p: Player, bomb: Card, remaining: int, end_after: bool) -> None:
         # streaking.txt: giữ bom MIỄN LÀ streaking còn trên tay — KHÔNG bỏ streaking
@@ -1837,7 +1913,7 @@ class Game:
             self._emit_fx("card_fx", actor=p.name, card_type=t)
             self._say("Deck được xáo.")
         elif t == "clairvoyance":
-            self._apply_clairvoyance(p)
+            self._say(f"{p.name} dùng Clairvoyance nhưng không có cửa sổ phản ứng đang mở.")
         elif t == "alter3xnow":
             self._emit_fx("card_fx", actor=p.name, card_type="alter3xnow")
             self._ask_reorder(p, 3, then=lambda: None)
@@ -1908,7 +1984,9 @@ class Game:
             self._say("3 thẻ trên cùng bị lật cho cả bàn!")
         elif t == "sharethefuture3x":
             self._emit_fx("card_fx", actor=p.name, card_type="sharethefuture3x")
-            self._ask_reorder(p, 3, then=lambda pl=p: self._share_show(pl))
+            nxt = self._next_alive(p)
+            viewers = {nxt.name} if nxt else set()
+            self._ask_reorder(p, 3, then=lambda pl=p: self._share_show(pl), extra_viewers=viewers)
         elif t in ("alter3x", "alter5x"):
             self._emit_fx("card_fx", actor=p.name, card_type=t)
             self._ask_reorder(p, 3 if t == "alter3x" else 5, then=lambda: None)
@@ -2028,8 +2106,7 @@ class Game:
             random.shuffle(rest)
             self.revealed = list(bombs_in_deck)
             self.deck.cards = rest + bombs_in_deck  # mọi bom chồng lên đỉnh
-            self.clairvoyance_targets.clear()
-            self._last_bomb_insert = None
+            self._invalidate_clairvoyance()
             self._emit_fx("card_fx", actor=p.name, card_type="catomicbomb")
             self._say(f"💣 CATOMIC BOMB! {len(bombs_in_deck)} quả bom lộ diện và xếp chồng lên đỉnh deck!")
             self._end_turn(drew=False, force=True)
@@ -2039,6 +2116,7 @@ class Game:
             self._emit_fx("card_fx", actor=p.name, card_type="swaptopandbottom")
             if self.deck.size() >= 2:
                 self.deck.cards[0], self.deck.cards[-1] = self.deck.cards[-1], self.deck.cards[0]
+                self._invalidate_clairvoyance()
                 self._say("Top ↔ Bottom deck hoán đổi úp (không ai được xem).")
         else:
             self._say(f"{CARD_META[t]['name']} không có hiệu ứng (chưa cài đặt).")
@@ -2049,7 +2127,7 @@ class Game:
             self._emit_fx("card_fx", actor=actor.name, card_type="shufflenow")
             self._say("Deck được xáo (NOW).")
         elif ctype == "clairvoyance":
-            self._apply_clairvoyance(actor)
+            self._say(f"{actor.name} dùng Clairvoyance nhưng không có cửa sổ phản ứng đang mở.")
         elif ctype == "alter3xnow":
             self._emit_fx("card_fx", actor=actor.name, card_type="alter3xnow")
             self._ask_reorder(actor, 3, then=lambda: None)
@@ -2486,25 +2564,34 @@ class Game:
             self._peek_for(nxt.name, shared, source="share", shared_by=p.name)
             self._say(f"{p.name} chia sẻ {len(shared)} thẻ trên cùng cho {nxt.name} xem.")
 
-    def _ask_reorder(self, p: Player, n: int, then) -> None:
+    def _ask_reorder(self, p: Player, n: int, then, *, extra_viewers: set[str] | None = None) -> None:
         top = self.deck.peek(min(n, self.deck.size()))
         if not top:
             self._say("Deck không còn thẻ nào để sắp xếp.")
             then()
             return
+        viewers = {p.name} | (extra_viewers or set())
         self._ask(
             "reorder", p.name,
             {"cards": [c.to_dict() for c in top]},
-            lambda r, pl=p, cb=then, tp=top: self._do_reorder(pl, r.get("order", []), cb, tp),
+            lambda r, pl=p, cb=then, tp=top, vw=viewers: self._do_reorder(pl, r.get("order", []), cb, tp, vw),
         )
 
-    def _do_reorder(self, p: Player, order_ids: list, then, top: list[Card]) -> None:
+    def _do_reorder(
+        self,
+        p: Player,
+        order_ids: list,
+        then,
+        top: list[Card],
+        keep_viewers: set[str] | None = None,
+    ) -> None:
         ids = [c.id for c in top]
         self._require(len(order_ids) == len(ids) and set(order_ids) == set(ids),
                       "Danh sách reorder không khớp các thẻ trên cùng")
         by_id = {c.id: c for c in top}
         new_top = [by_id[i] for i in order_ids]
         self.deck.cards[-len(top):] = list(reversed(new_top))  # top = cuối list
+        self._invalidate_clairvoyance(keep_viewers=keep_viewers or {p.name})
         self._say(f"{p.name} sắp xếp lại {len(top)} thẻ trên cùng (riêng tư).")
         then()
 
@@ -2518,13 +2605,23 @@ class Game:
                 return size - i
         return None
 
-    def _bomb_positions_for(self, name: str) -> list[int]:
-        """Các vị trí 1-based từ đỉnh deck của những quả bom người chơi này đã soi bằng Clairvoyance."""
+    def _tracked_bombs_for(self, name: str) -> list[dict]:
+        """Danh sách bom riêng tư mà người chơi này đang đánh dấu (chỉ gửi cho đúng socket của họ)."""
         watched = self.clairvoyance_targets.get(name)
         if not watched:
             return []
         size = self.deck.size()
-        return sorted(size - i for i, c in enumerate(self.deck.cards) if c.id in watched)
+        entries = [
+            {"position": size - i, "type": c.type}
+            for i, c in enumerate(self.deck.cards)
+            if c.id in watched
+        ]
+        entries.sort(key=lambda item: item["position"])
+        return entries
+
+    def _bomb_positions_for(self, name: str) -> list[int]:
+        """Các vị trí 1-based từ đỉnh deck của những quả bom người chơi này đã soi bằng Clairvoyance."""
+        return [b["position"] for b in self._tracked_bombs_for(name)]
 
     def view(self, name: str) -> dict:
         me = self.players[name]
@@ -2547,10 +2644,31 @@ class Game:
             you["peek"] = self.private_peeks[name]
             if name in self.private_peek_meta:
                 you["peek_meta"] = self.private_peek_meta[name]
-        watched_positions = self._bomb_positions_for(name)
-        if watched_positions:
-            you["bomb_positions"] = watched_positions
+        tracked_bombs = self._tracked_bombs_for(name)
+        if tracked_bombs:
+            you["tracked_bombs"] = tracked_bombs
+            you["bomb_positions"] = [b["position"] for b in tracked_bombs]
+        if name in self._clairvoyance_lost:
+            you["clairvoyance_lost"] = self._clairvoyance_lost[name]
         you["can_clairvoyance"] = self._can_play_clairvoyance(name)
+        cw = self.clairvoyance_window
+        cw_view = None
+        if cw is not None:
+            cw_view = {
+                "placer": cw["placer"],
+                "bomb_type": cw["bomb_type"],
+                "label": cw["label"],
+                "activated": sorted(cw["activated"]),
+                "you_can_act": (
+                    name != cw["placer"]
+                    and name not in cw["activated"]
+                    and name not in cw["passed"]
+                    and me.has_type("clairvoyance")
+                ),
+                "you_activated": name in cw["activated"],
+                "you_passed": name in cw["passed"],
+                "ends_ms": int(self.clairvoyance_deadline * 1000) if self.clairvoyance_deadline else None,
+            }
         return {
             "phase": self.phase,
             "winner": self.winner,
@@ -2595,6 +2713,7 @@ class Game:
                 "you_responded": name in self.nope["responded"],
                 "ends_ms": int(self.nope_deadline * 1000) if self.nope_deadline else None,
             } if self.nope else None),
+            "clairvoyance_window": cw_view,
             "log": self.log_for(name),
             "log_entries": self.log_entries_for(name),
             "last_boom": self.last_boom,

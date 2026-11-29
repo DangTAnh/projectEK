@@ -672,87 +672,140 @@ class TestFutureCards:
 
     def test_clairvoyance_bomb_positions(self):
         g = make_game(3)
-        first, watcher, third = g.order[0], g.order[1], g.order[2]
-        # Chưa có ai Defuse / Zombie Kitten đặt bom -> không đánh được Clairvoyance
-        cv = give(g, watcher, "clairvoyance")
-        assert g.view(watcher)["you"]["can_clairvoyance"] is False
+        first, w1, w2 = g.order[0], g.order[1], g.order[2]
+        # Trạng thái bình thường: chưa ai đặt bom -> bị khóa, không đánh được
+        cv1 = give(g, w1, "clairvoyance")
+        cv2 = give(g, w2, "clairvoyance")
+        assert g.view(w1)["you"]["can_clairvoyance"] is False
         with pytest.raises(GameError):
-            g.play_now(watcher, cv.id)
+            g.play_now(w1, cv1.id)
+        with pytest.raises(GameError):
+            g.play_card(first, cv1.id)
 
-        # Đặt sẵn 1 bom khác sâu trong deck (không được lộ bởi Clairvoyance cho quả bom kia)
+        # Đặt sẵn 1 bom khác sâu trong deck (không được lộ bởi Clairvoyance)
         other_bomb = g.debug_put_deck("explodingkitten", index=8)
-        # Người chơi first rút phải Exploding Kitten và Defuse -> mở pending pick_index
+        # First rút phải Exploding Kitten, Defuse, rồi đặt bom vào index 2 (#3 từ đỉnh)
         give(g, first, "defuse")
         defused_bomb = g.debug_put_deck("explodingkitten", index=0)
+        g.debug_put_deck("skip", index=1)
+        g.debug_put_deck("favor", index=2)
         g.draw(first)
         assert g.pending is not None and g.pending["kind"] == "pick_index"
-        assert g.pending["owner"] == first
-        assert g.view(watcher)["you"]["can_clairvoyance"] is True
-        assert g.view(first)["you"]["can_clairvoyance"] is False
+        # Trong lúc chưa đặt xong thì cửa sổ phản ứng Clairvoyance chưa mở
+        assert g.clairvoyance_window is None
+        assert g.view(w1)["you"]["can_clairvoyance"] is False
 
-        # Watcher đánh Clairvoyance ngay lúc first đang chọn vị trí chèn bom
-        g.play_now(watcher, cv.id)
-        assert g.nope is not None
-        # Khi cửa sổ Nope đang mở, first chưa được chốt respond
-        with pytest.raises(GameError):
-            g.respond(first, {"index": 2})
-        all_pass(g)
-
-        # First chèn bom vào index 2 (vị trí #3 từ đỉnh deck)
+        # Ngay khi first hoàn tất đặt bom -> mở cửa sổ phản ứng Clairvoyance (chưa chuyển lượt)
         g.respond(first, {"index": 2})
         assert g.pending is None
-        # Chỉ watcher thấy ĐÚNG vị trí #3 của quả bom vừa đặt (KHÔNG lộ other_bomb!)
-        v_watcher = g.view(watcher)
-        assert v_watcher["you"]["bomb_positions"] == [3]
-        assert any("#3" in line and "Clairvoyance" in line for line in v_watcher["log"])
-        # Người thứ 3 không thấy bomb_positions và log công khai không lộ vị trí chèn
-        v_third = g.view(third)
-        assert "bomb_positions" not in v_third["you"]
-        assert not any("#3" in line for line in v_third["log"])
+        assert g.clairvoyance_window is not None
+        assert cur(g).name == first
+        assert g.view(w1)["you"]["can_clairvoyance"] is True
+        assert g.view(w2)["you"]["can_clairvoyance"] is True
+        assert g.view(first)["you"]["can_clairvoyance"] is False
+        assert g.view(w1)["clairvoyance_window"]["you_can_act"] is True
 
-        # Third vẫn có thể dùng Clairvoyance ngay sau khi first vừa đặt xong (trước khi xáo deck)
-        cv3 = give(g, third, "clairvoyance")
-        assert g.view(third)["you"]["can_clairvoyance"] is True
-        g.play_now(third, cv3.id)
+        # Nhiều người cùng bấm Clairvoyance trên cùng 1 lần đặt bom:
+        # w1 kích hoạt (không bị Nope), sau đó cửa sổ tiếp tục mở cho w2!
+        g.play_now(w1, cv1.id)
+        assert g.nope is not None
         all_pass(g)
-        assert g.view(third)["you"]["bomb_positions"] == [3]
-        assert other_bomb.id not in g.clairvoyance_targets[third]
-        assert defused_bomb.id in g.clairvoyance_targets[third]
+        assert g.clairvoyance_window is not None  # w2 chưa phản hồi
+        assert g.view(w1)["you"]["tracked_bombs"] == [{"position": 3, "type": "explodingkitten"}]
+        assert g.view(w1)["you"]["bomb_positions"] == [3]
+        assert "tracked_bombs" not in g.view(first)["you"]
+        assert "tracked_bombs" not in g.view(w2)["you"]
 
-        # Xáo deck -> vị trí bom đã soi không còn hợp lệ nên phải xóa
+        # w2 cũng kích hoạt nhưng bị first tung Nope chặn -> w2 không được thấy, cửa sổ tự đóng & chuyển lượt
+        give(g, first, "nope")
+        g.play_now(w2, cv2.id)
+        g.stack_nope(first)
+        g.pass_nope(w1)
+        g.pass_nope(w2)
+        g.resolve_nope()
+        assert g.clairvoyance_window is None
+        assert cur(g).name == w1  # chuyển sang lượt kế tiếp bình thường
+        assert "tracked_bombs" not in g.view(w2)["you"]
+        assert other_bomb.id not in g.clairvoyance_targets[w1]
+        assert defused_bomb.id in g.clairvoyance_targets[w1]
+
+        # Tự động cập nhật vị trí khi có người rút bài từ đỉnh: #3 -> #2 -> #1
+        g.draw(w1)
+        assert g.view(w1)["you"]["tracked_bombs"] == [{"position": 2, "type": "explodingkitten"}]
+        g.draw(w2)
+        assert g.view(w1)["you"]["tracked_bombs"] == [{"position": 1, "type": "explodingkitten"}]
+
+        # Tự động hủy dấu + thông báo "Vị trí bom đã bị xáo trộn" khi Shuffle
         shuf = give(g, cur(g).name, "shufflenow")
         g.play_now(cur(g).name, shuf.id)
         all_pass(g)
-        assert "bomb_positions" not in g.view(watcher)["you"]
-        assert "bomb_positions" not in g.view(third)["you"]
+        assert "tracked_bombs" not in g.view(w1)["you"]
+        assert "bomb_positions" not in g.view(w1)["you"]
+        assert g.view(w1)["you"]["clairvoyance_lost"]["message"] == "Vị trí bom đã bị xáo trộn"
+        assert any("Vị trí bom đã bị xáo trộn" in line for line in g.view(w1)["log"])
 
-    def test_clairvoyance_zombie_kitten_and_nope_blocks_watching(self):
+    def test_clairvoyance_imploding_first_and_pass_and_invalidations(self):
+        # 1. Trigger khi kích hoạt Imploding Kitten lần 1 + bấm "Bỏ qua" tự đóng cửa sổ và chuyển lượt
+        g = make_game(3)
+        first, w1, w2 = g.order[0], g.order[1], g.order[2]
+        cv1 = give(g, w1, "clairvoyance")
+        imp = Card(id="implodingkitten.0.cv1", type="implodingkitten", variant=0, faceup=False)
+        g.deck.cards.append(imp)
+        g.draw(first)
+        assert g.pending["data"]["reason"] == "imploding"
+        g.respond(first, {"index": 1})
+        assert g.clairvoyance_window is not None
+        assert cur(g).name == first
+        g.pass_clairvoyance(w1)
+        assert g.clairvoyance_window is None
+        assert cur(g).name == w1
+        assert "tracked_bombs" not in g.view(w1)["you"]
+
+        # 2. Hủy dấu khi người khác đánh Alter the Future, Swap Top and Bottom, hoặc Catomic Bomb
+        for trigger in ("alter3x", "swaptopandbottom", "catomicbomb"):
+            g2 = make_game(3)
+            p0, p1, p2 = g2.order[0], g2.order[1], g2.order[2]
+            cv = give(g2, p1, "clairvoyance")
+            give(g2, p0, "defuse")
+            g2.debug_put_deck("explodingkitten", index=0)
+            g2.draw(p0)
+            g2.respond(p0, {"index": 1})
+            g2.play_now(p1, cv.id)
+            all_pass(g2)
+            assert g2.view(p1)["you"]["bomb_positions"] == [2]
+            # p2 (không phải p1) thực hiện hành động đổi thứ tự bộ bài
+            g2.turn_index = g2.order.index(p2)
+            give(g2, p2, trigger)
+            act(g2, p2, trigger)
+            if trigger == "alter3x":
+                ids = [c["id"] for c in g2.pending["data"]["cards"]]
+                g2.respond(p2, {"order": list(reversed(ids))})
+            assert "tracked_bombs" not in g2.view(p1)["you"]
+            assert g2.view(p1)["you"]["clairvoyance_lost"]["message"] == "Vị trí bom đã bị xáo trộn"
+
+    def test_clairvoyance_zombie_kitten_reaction_window(self):
         g = make_game(3)
         first, watcher, dead = g.order[0], g.order[1], g.order[2]
         g.players[dead].alive = False
-        # Loại Defuse khỏi tay first để first dùng Zombie Kitten
         g.players[first].hand = [c for c in g.players[first].hand if c.type != "defuse"]
         give(g, first, "zombiekitten")
-        give(g, first, "nope")
+        cv = give(g, watcher, "clairvoyance")
         g.debug_put_deck("explodingkitten", index=0)
 
         g.draw(first)
-        assert g.pending["kind"] == "yes_no"
         g.respond(first, {"value": True})
-        assert g.pending["kind"] == "pick_index"
         assert g.pending["data"]["reason"] == "zombie"
-        assert g.view(watcher)["you"]["can_clairvoyance"] is True
-
-        # Watcher đánh Clairvoyance nhưng bị first chặn bằng Nope -> không thấy vị trí bom
-        cv = give(g, watcher, "clairvoyance")
-        g.play_now(watcher, cv.id)
-        g.stack_nope(first)
-        g.pass_nope(watcher)
-        g.resolve_nope()
-
         g.respond(first, {"index": 0})
-        g.respond(first, {"player": dead})  # hồi sinh dead
-        assert "bomb_positions" not in g.view(watcher)["you"]
+        # Mở cửa sổ Clairvoyance trước khi sang bước chọn người hồi sinh
+        assert g.clairvoyance_window is not None
+        g.play_now(watcher, cv.id)
+        all_pass(g)
+        assert g.clairvoyance_window is None
+        assert g.view(watcher)["you"]["tracked_bombs"] == [{"position": 1, "type": "explodingkitten"}]
+        # Sau khi cửa sổ Clairvoyance đóng -> tiếp tục bước hồi sinh của Zombie Kitten
+        assert g.pending is not None and g.pending["data"]["reason"] == "revive"
+        g.respond(first, {"player": dead})
+        assert g.players[dead].alive is True
 
     def test_bury_and_defuse_log_one_based_positions_while_protocol_is_zero_based(self):
         g = make_game(2)

@@ -31,6 +31,7 @@ MAX_CUSTOM_CARD_TOTAL = 200
 MIN_CUSTOM_NONBOMB_CARDS = 10
 MAX_PER_CARD_TYPE = 30
 NOPE_SECONDS = 2
+CLAIRVOYANCE_SECONDS = 4
 _INITIAL_TURN_SECONDS = float(os.environ.get("ROOM_TURN_SECONDS", "30"))
 TURN_SECONDS = _INITIAL_TURN_SECONDS
 LOADING_TIMEOUT_SECONDS = 15.0
@@ -369,6 +370,7 @@ class Room:
         self.last_active = time.time()
         self._lock = asyncio.Lock()
         self._nope_task: asyncio.Task | None = None
+        self._clairvoyance_task: asyncio.Task | None = None
         self._turn_timer_task: asyncio.Task | None = None
         self._turn_timer_deadline: float | None = None
         self._turn_timer_key: tuple | None = None
@@ -671,6 +673,7 @@ class Room:
             or g.phase != "playing"
             or g.nope is not None
             or g.pending is not None
+            or g.clairvoyance_window is not None
             or self._turn_timer_deadline is None
         ):
             return None
@@ -819,6 +822,10 @@ class Room:
                 }
             if isinstance(view.get("nope_window"), dict):
                 view["nope_window"]["you_responded"] = False
+            if isinstance(view.get("clairvoyance_window"), dict):
+                view["clairvoyance_window"]["you_can_act"] = False
+                view["clairvoyance_window"]["you_activated"] = False
+                view["clairvoyance_window"]["you_passed"] = False
             for p in view.get("players", []):
                 gp = self.game.players.get(p["name"])
                 if gp is not None:
@@ -851,6 +858,15 @@ class Room:
             ends_ms = nw.get("ends_ms")
             if isinstance(ends_ms, (int, float)):
                 nw["remaining_ms"] = max(0, int(ends_ms) - now_ms)
+        cw = view.get("clairvoyance_window")
+        if isinstance(cw, dict):
+            now_ms = int(time.time() * 1000)
+            cv_sec = max(float(CLAIRVOYANCE_SECONDS), float(settings["nope_seconds"]))
+            cw["server_now_ms"] = now_ms
+            cw["duration_ms"] = int(round(cv_sec * 1000))
+            ends_ms = cw.get("ends_ms")
+            if isinstance(ends_ms, (int, float)):
+                cw["remaining_ms"] = max(0, int(ends_ms) - now_ms)
         view["turn_timer"] = self._turn_timer_view()
         return view
 
@@ -1313,7 +1329,7 @@ class Room:
                 self.avatars[clean] = clean_avatar
                 await self._broadcast_locked()
                 return
-            if act not in ("play", "combo", "draw", "respond", "nope", "pass_nope", "play_now", "debug_give"):
+            if act not in ("play", "combo", "draw", "respond", "nope", "pass_nope", "pass_clairvoyance", "play_now", "debug_give"):
                 raise InvalidActionError(f"Lệnh lạ: {act}")
             g = self._require_game()
             if act == "play":
@@ -1348,6 +1364,8 @@ class Room:
                 g.stack_nope(clean)
             elif act == "pass_nope":
                 g.pass_nope(clean)
+            elif act == "pass_clairvoyance":
+                g.pass_clairvoyance(clean)
             elif act == "play_now":
                 as_type = msg.get("as_type")
                 if as_type is not None and not isinstance(as_type, str):
@@ -1483,13 +1501,15 @@ class Room:
         await self._broadcast_locked()
 
     async def _after_action_locked(self, *, reset_turn_timer: bool = True) -> None:
-        """Sau mọi lệnh: đồng bộ timer cửa sổ Nope, timer lượt rồi broadcast."""
+        """Sau mọi lệnh: đồng bộ timer cửa sổ Nope, cửa sổ Clairvoyance, timer lượt rồi broadcast."""
         g = self.game
         if g is None:
             self._cancel_turn_timer()
+            self._cancel_clairvoyance_timer()
             await self._broadcast_locked()
             return
         self._sync_nope_timer_locked(g)
+        self._sync_clairvoyance_timer_locked(g)
         self._sync_turn_timer_locked(g, reset=reset_turn_timer)
         await self._broadcast_locked()
 
@@ -1508,9 +1528,34 @@ class Room:
             g.nope_deadline = time.time() + nope_sec
             self._nope_task = asyncio.create_task(self._nope_timer(g))
 
+    def _sync_clairvoyance_timer_locked(self, g: Game) -> None:
+        if g.clairvoyance_window is None or g.phase != "playing":
+            self._cancel_clairvoyance_timer()
+            return
+        if g.nope is not None:
+            # Tạm dừng đếm ngược Clairvoyance khi đang mở cửa sổ Nope
+            self._cancel_clairvoyance_timer()
+            g.clairvoyance_deadline = None
+            return
+        if g.clairvoyance_all_responded():
+            self._cancel_clairvoyance_timer()
+            g.resolve_clairvoyance_window()
+            return
+        if g.clairvoyance_deadline is None:
+            self._cancel_clairvoyance_timer()
+            cv_sec = max(float(CLAIRVOYANCE_SECONDS), float(self.effective_settings()["nope_seconds"]))
+            g.clairvoyance_deadline = time.time() + cv_sec
+            self._clairvoyance_task = asyncio.create_task(self._clairvoyance_timer(g))
+
     def _sync_turn_timer_locked(self, g: Game, *, reset: bool = False) -> None:
         turn_sec = float(self.effective_settings()["turn_seconds"])
-        if turn_sec <= 0 or g.phase != "playing" or g.nope is not None or g.pending is not None:
+        if (
+            turn_sec <= 0
+            or g.phase != "playing"
+            or g.nope is not None
+            or g.pending is not None
+            or g.clairvoyance_window is not None
+        ):
             self._cancel_turn_timer()
             return
         actor = g.order[g.turn_index]
@@ -1532,6 +1577,12 @@ class Room:
         if task:
             task.cancel()
         self._nope_task = None
+
+    def _cancel_clairvoyance_timer(self) -> None:
+        task = self._clairvoyance_task
+        if task:
+            task.cancel()
+        self._clairvoyance_task = None
 
     def _cancel_turn_timer(self) -> None:
         task = self._turn_timer_task
@@ -1555,6 +1606,7 @@ class Room:
 
     def _cancel_timers(self) -> None:
         self._cancel_nope_timer()
+        self._cancel_clairvoyance_timer()
         self._cancel_turn_timer()
         self._cancel_loading_timer()
         self._cancel_empty_timer()
@@ -1593,10 +1645,26 @@ class Room:
                 if self.game is not game or game.nope is None:
                     return
                 game.resolve_nope()
+                self._sync_clairvoyance_timer_locked(game)
                 self._sync_turn_timer_locked(game, reset=True)
                 await self._broadcast_locked()
         except Exception:
             logger.exception("Unhandled error in Nope timer for room %s", self.code)
+
+    async def _clairvoyance_timer(self, game: Game) -> None:
+        wait = max(0.0, (game.clairvoyance_deadline or 0) - time.time())
+        await asyncio.sleep(wait)
+        try:
+            async with self._lock:
+                if self._clairvoyance_task is asyncio.current_task():
+                    self._clairvoyance_task = None
+                if self.game is not game or game.clairvoyance_window is None or game.nope is not None:
+                    return
+                game.resolve_clairvoyance_window()
+                self._sync_turn_timer_locked(game, reset=True)
+                await self._broadcast_locked()
+        except Exception:
+            logger.exception("Unhandled error in Clairvoyance timer for room %s", self.code)
 
     async def _turn_timer(self, game: Game, expected_key: tuple, deadline: float) -> None:
         wait = max(0.0, deadline - time.time())
@@ -1607,7 +1675,12 @@ class Room:
                     self._turn_timer_task = None
                 if self.game is not game:
                     return
-                if game.phase != "playing" or game.nope is not None or game.pending is not None:
+                if (
+                    game.phase != "playing"
+                    or game.nope is not None
+                    or game.pending is not None
+                    or game.clairvoyance_window is not None
+                ):
                     return
                 if self._turn_timer_key != expected_key:
                     return
