@@ -116,17 +116,6 @@ export default function Home() {
     <main className="home-stage">
       <div className="home-shell">
         <header className="home-topbar">
-          <div className="home-brand">
-            <span className="home-brand-mark" aria-hidden="true">
-              <RealIcon name="bomb" size={20} />
-            </span>
-            <span className="home-brand-name">Exploding Kitty</span>
-            <span className="home-live-pill">
-              <i className="home-live-dot" aria-hidden="true" />
-              2–9 người chơi · Trực tuyến
-            </span>
-          </div>
-
           <div className="home-topbar-actions">
             <button
               type="button"
@@ -150,18 +139,9 @@ export default function Home() {
 
         <section className="home-hero-band" aria-label="Giới thiệu Exploding Kitty">
           <div className="home-hero-copy">
-            <span className="home-eyebrow">PARLOR CARD GAME · PHIÊN BẢN TRỰC TUYẾN</span>
             <h1 className="home-hero-title">
               Exploding <span className="home-title-accent">Kitty</span>
             </h1>
-            <p className="home-hero-tagline">
-              Rút bài chiến thuật, chặn chiêu bằng Nope, giữ Defuse đúng lúc — và sống sót đến cuối bàn.
-            </p>
-            <div className="home-highlights">
-              <span className="home-highlight-chip">13+ bộ bài</span>
-              <span className="home-highlight-chip">45 loại lá</span>
-              <span className="home-highlight-chip">Voice-Over MC</span>
-            </div>
           </div>
 
           <div className="home-card-fan" aria-label="Thẻ bài tiêu biểu">
@@ -196,7 +176,6 @@ export default function Home() {
               </button>
               <div className="home-cat-meta">
                 <strong>Mèo đại diện của bạn</strong>
-                <span className="home-cat-sub">Tùy chỉnh màu lông, phụ kiện &amp; biểu cảm</span>
                 <button type="button" className="secondary-btn home-cat-edit-btn" onClick={() => setCatOpen(true)}>
                   Độ mèo ngay
                 </button>
@@ -355,8 +334,8 @@ export default function Home() {
                   <RealIcon name="turn" size={26} />
                   <p>
                     {roomTab === 'playing'
-                      ? 'Hiện chưa có ván đấu nào đang diễn ra.'
-                      : 'Chưa có phòng nào đang chờ — hãy tạo phòng mới để rủ bạn chơi ngay.'}
+                      ? 'Hiện chưa có ván đấu nào đang diễn ra'
+                      : 'Chưa có phòng nào đang chờ'}
                   </p>
                   {roomTab !== 'playing' && (
                     <button type="button" className="secondary-btn" onClick={onCreate} disabled={busy}>
@@ -372,18 +351,6 @@ export default function Home() {
                 </div>
               )}
             </div>
-
-            <footer className="home-quick-tips" aria-label="Mẹo nhanh">
-              <span className="home-tip-item">
-                <RealIcon name="bomb" size={16} /> Tránh Mèo Nổ
-              </span>
-              <span className="home-tip-item">
-                <RealIcon name="defuse" size={16} /> Giữ Defuse cứu mạng
-              </span>
-              <span className="home-tip-item">
-                <RealIcon name="nope" size={16} /> Chặn chiêu bằng Nope
-              </span>
-            </footer>
           </section>
         </div>
       </div>
