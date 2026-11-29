@@ -6,15 +6,11 @@ const DEFAULT_VOLUME = 1
 const DEDUPE_WINDOW_MS = 250
 const PRIORITY_PROTECT_MS = 350
 
-function voiceUrl(cue) {
-  const base = VOICE_FILES[cue]
-  return base ? `${base}?v=${VOICE_ASSET_VERSION}` : ''
-}
-
 let audioCtx = null
-const bufferCache = new Map() // cue -> AudioBuffer
-const inflightLoads = new Map() // cue -> Promise<AudioBuffer | null>
-const failedDecodeCues = new Set()
+const bufferCache = new Map() // `${cue}:${variantIdx}` -> AudioBuffer
+const inflightLoads = new Map() // `${cue}:${variantIdx}` -> Promise<AudioBuffer | null>
+const failedDecodeKeys = new Set()
+const lastVariantByCue = new Map() // cue -> last variant index
 
 let playToken = 0
 let activeSource = null
@@ -23,6 +19,7 @@ let activeAudioEl = null
 let activeCue = ''
 let activePriority = 0
 let activeStartedAt = 0
+let activeBaseVolume = DEFAULT_VOLUME
 let isLoadingActive = false
 
 let pendingTimer = null
@@ -31,7 +28,29 @@ let pendingPriority = 0
 let pendingScheduledAt = 0
 
 let lastTriggered = { cue: '', at: 0 }
-let activeBaseVolume = DEFAULT_VOLUME
+
+function getCuePaths(cue) {
+  const entry = VOICE_FILES[cue]
+  if (Array.isArray(entry)) return entry.filter(Boolean)
+  if (typeof entry === 'string' && entry) return [entry]
+  return []
+}
+
+function versionedUrl(rawPath) {
+  return rawPath ? `${rawPath}?v=${VOICE_ASSET_VERSION}` : ''
+}
+
+function pickVariantIndex(cue, count) {
+  if (count <= 1) return 0
+  const last = lastVariantByCue.get(cue)
+  let next = Math.floor(Math.random() * count)
+  if (last !== undefined && next === last) {
+    const offset = 1 + Math.floor(Math.random() * (count - 1))
+    next = (last + offset) % count
+  }
+  lastVariantByCue.set(cue, next)
+  return next
+}
 
 function clampVolume(v) {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : DEFAULT_VOLUME
@@ -116,17 +135,22 @@ export function warmUpVoice() {
   getAudioContext()
 }
 
-function loadCueBuffer(cue, ac) {
-  if (bufferCache.has(cue)) {
-    return Promise.resolve(bufferCache.get(cue))
+function loadCueVariantBuffer(cue, variantIdx, ac) {
+  const paths = getCuePaths(cue)
+  if (!paths.length) return Promise.resolve(null)
+  const safeIdx = ((variantIdx % paths.length) + paths.length) % paths.length
+  const cacheKey = `${cue}:${safeIdx}`
+
+  if (bufferCache.has(cacheKey)) {
+    return Promise.resolve(bufferCache.get(cacheKey))
   }
-  if (failedDecodeCues.has(cue)) {
+  if (failedDecodeKeys.has(cacheKey)) {
     return Promise.resolve(null)
   }
-  const existing = inflightLoads.get(cue)
+  const existing = inflightLoads.get(cacheKey)
   if (existing) return existing
 
-  const url = voiceUrl(cue)
+  const url = versionedUrl(paths[safeIdx])
   if (!url || typeof fetch !== 'function') {
     return Promise.resolve(null)
   }
@@ -144,21 +168,21 @@ function loadCueBuffer(cue, ac) {
     })
     .then((decoded) => {
       if (decoded) {
-        bufferCache.set(cue, decoded)
+        bufferCache.set(cacheKey, decoded)
         return decoded
       }
-      failedDecodeCues.add(cue)
+      failedDecodeKeys.add(cacheKey)
       return null
     })
     .catch(() => {
-      failedDecodeCues.add(cue)
+      failedDecodeKeys.add(cacheKey)
       return null
     })
     .finally(() => {
-      inflightLoads.delete(cue)
+      inflightLoads.delete(cacheKey)
     })
 
-  inflightLoads.set(cue, promise)
+  inflightLoads.set(cacheKey, promise)
   return promise
 }
 
@@ -249,14 +273,18 @@ function isProtectedByHigherPriority(priority, now, delayMs = 0) {
 
 function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
   if (getEffectiveVoiceVolume() <= 0.001) return false
-  const url = voiceUrl(cue)
-  if (!url) return false
+  const paths = getCuePaths(cue)
+  if (!paths.length) return false
 
   const now = Date.now()
   const active = Boolean(activeSource || activeAudioEl || isLoadingActive)
   if (active && activePriority > priority && (now - activeStartedAt) < PRIORITY_PROTECT_MS) {
     return false
   }
+
+  const variantIdx = pickVariantIndex(cue, paths.length)
+  const cacheKey = `${cue}:${variantIdx}`
+  const url = versionedUrl(paths[variantIdx])
 
   stopActivePlayback()
   playToken += 1
@@ -268,14 +296,14 @@ function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
   activeBaseVolume = clampVolume(volume)
   isLoadingActive = true
 
-  const ac = failedDecodeCues.has(cue) ? null : getAudioContext()
+  const ac = failedDecodeKeys.has(cacheKey) ? null : getAudioContext()
   if (ac) {
-    const cached = bufferCache.get(cue)
+    const cached = bufferCache.get(cacheKey)
     if (cached) {
       playWebAudioBuffer(ac, cached, volume, token)
       return true
     }
-    loadCueBuffer(cue, ac).then((decoded) => {
+    loadCueVariantBuffer(cue, variantIdx, ac).then((decoded) => {
       if (token !== playToken || getEffectiveVoiceVolume() <= 0.001) return
       if (decoded) {
         playWebAudioBuffer(ac, decoded, volume, token)
@@ -292,7 +320,7 @@ function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
 
 export function playVoice(cue, opts = {}) {
   if (getEffectiveVoiceVolume() <= 0.001) return false
-  if (!cue || typeof cue !== 'string' || !VOICE_FILES[cue]) return false
+  if (!cue || typeof cue !== 'string' || !getCuePaths(cue).length) return false
 
   const priority = typeof opts.priority === 'number' ? opts.priority : 1
   const delayMs = typeof opts.delayMs === 'number' && opts.delayMs > 0 ? opts.delayMs : 0
@@ -341,11 +369,14 @@ export function preloadVoices(cues) {
   if (typeof window === 'undefined' || !Array.isArray(cues) || cues.length === 0) return
   if (getEffectiveVoiceVolume() <= 0.001) return
   const ac = getAudioContext()
+  if (!ac) return
   for (const cue of cues) {
-    if (!cue || !VOICE_FILES[cue]) continue
-    if (bufferCache.has(cue) || inflightLoads.has(cue) || failedDecodeCues.has(cue)) continue
-    if (ac) {
-      loadCueBuffer(cue, ac)
+    const paths = cue ? getCuePaths(cue) : []
+    if (!paths.length) continue
+    for (let i = 0; i < paths.length; i += 1) {
+      const key = `${cue}:${i}`
+      if (bufferCache.has(key) || inflightLoads.has(key) || failedDecodeKeys.has(key)) continue
+      loadCueVariantBuffer(cue, i, ac)
     }
   }
 }

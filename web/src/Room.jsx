@@ -513,11 +513,10 @@ export default function Room({ code }) {
               boomTimerRef.current = setTimeout(() => setBoom(null), variant === 'exploding' ? 2150 : 2450)
             }
             playSfx(variant === 'imploding' ? 'implode' : variant === 'devilcat' ? 'hellfire' : 'boom')
-            playVoice(
-              variant === 'imploding' ? 'implodingkitten' : variant === 'devilcat' ? 'devilcat' : 'explodingkitten',
-              { priority: 3 },
-            )
-            voicePlayedThisFrame = true
+            if (variant === 'imploding' || variant === 'devilcat') {
+              playVoice(variant === 'imploding' ? 'implodingkitten' : 'devilcat', { priority: 3 })
+              voicePlayedThisFrame = true
+            }
             if (userPrefsRef.current.screenShake) {
               setShake(true)
               clearTimeout(shakeTimerRef.current)
