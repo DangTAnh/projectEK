@@ -1,10 +1,15 @@
 // voice.js: low-latency, non-overlapping voice-over playback (Web Audio API + HTMLAudio fallback)
 import { isMuted, onMuteChange } from './sfx.js'
-import { VOICE_FILES, voiceCueForCard } from './voiceManifest.js'
+import { VOICE_ASSET_VERSION, VOICE_FILES, voiceCueForCard } from './voiceManifest.js'
 
-const DEFAULT_VOLUME = 0.92
+const DEFAULT_VOLUME = 0.88
 const DEDUPE_WINDOW_MS = 250
 const PRIORITY_PROTECT_MS = 350
+
+function voiceUrl(cue) {
+  const base = VOICE_FILES[cue]
+  return base ? `${base}?v=${VOICE_ASSET_VERSION}` : ''
+}
 
 let audioCtx = null
 const bufferCache = new Map() // cue -> AudioBuffer
@@ -116,7 +121,7 @@ function loadCueBuffer(cue, ac) {
   const existing = inflightLoads.get(cue)
   if (existing) return existing
 
-  const url = VOICE_FILES[cue]
+  const url = voiceUrl(cue)
   if (!url || typeof fetch !== 'function') {
     return Promise.resolve(null)
   }
@@ -235,7 +240,7 @@ function isProtectedByHigherPriority(priority, now, delayMs = 0) {
 
 function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
   if (isMuted()) return false
-  const url = VOICE_FILES[cue]
+  const url = voiceUrl(cue)
   if (!url) return false
 
   const now = Date.now()

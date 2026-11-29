@@ -1,5 +1,7 @@
 // voiceManifest.js: manifest for pre-generated Gemini TTS voice-over WAV cues
 
+export const VOICE_ASSET_VERSION = '2'
+
 export const VOICE_FILES = {
   // Flow
   your_turn: '/voice/your_turn.wav',
