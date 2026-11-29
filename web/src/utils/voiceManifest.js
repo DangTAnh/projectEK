@@ -1,10 +1,19 @@
-// voiceManifest.js: manifest for pre-generated Gemini TTS narrator voice-over WAV cues (3 variants per cue)
+// voiceManifest.js: manifest for pre-generated Gemini TTS narrator voice-over WAV cues (8 variants for your_turn, 3 for others)
 
-export const VOICE_ASSET_VERSION = '3'
+export const VOICE_ASSET_VERSION = '4'
 
 export const VOICE_FILES = {
   // Flow
-  your_turn: ['/voice/your_turn_0.wav', '/voice/your_turn_1.wav', '/voice/your_turn_2.wav'],
+  your_turn: [
+    '/voice/your_turn_0.wav',
+    '/voice/your_turn_1.wav',
+    '/voice/your_turn_2.wav',
+    '/voice/your_turn_3.wav',
+    '/voice/your_turn_4.wav',
+    '/voice/your_turn_5.wav',
+    '/voice/your_turn_6.wav',
+    '/voice/your_turn_7.wav',
+  ],
   victory: ['/voice/victory_0.wav', '/voice/victory_1.wav', '/voice/victory_2.wav'],
   eliminated: ['/voice/eliminated_0.wav', '/voice/eliminated_1.wav', '/voice/eliminated_2.wav'],
 
