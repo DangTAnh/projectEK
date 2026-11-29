@@ -263,17 +263,59 @@ export function getCategoryLabel(category) {
   return CATEGORY_LABELS[category.toLowerCase()] || category
 }
 
-// Kiểm tra combo 2/3 lá (hỗ trợ cả feralcat và clone làm wildcard cho lá Cat)
+function comboFiveKey(card) {
+  if (card.type === 'cat') return `cat:${card.variant ?? 0}`
+  if (card.type === 'curseofthecatbutt') return `curseofthecatbutt:${card.variant ?? 0}`
+  return card.type
+}
+
+// Kiểm tra combo 2/3 lá cùng loại hoặc 5 lá khác nhau (hỗ trợ feralcat / clone làm wildcard)
 export function validateCombo(cards) {
   if (!cards || cards.length < 2) {
     return { valid: false, combo: null, hint: '', error: '' }
   }
-  if (cards.length > 3) {
+  if (cards.length === 4) {
     return {
       valid: false,
       combo: null,
       hint: '',
-      error: 'Combo chỉ hỗ trợ tối đa 3 lá — hãy bỏ bớt rồi thử lại.',
+      error: 'Chọn thêm 1 lá khác loại nữa (đủ 5 lá khác nhau) để nhặt 1 lá từ chồng bài bỏ.',
+    }
+  }
+  if (cards.length > 5) {
+    return {
+      valid: false,
+      combo: null,
+      hint: '',
+      error: 'Combo hỗ trợ 2 hoặc 3 lá cùng loại, hoặc 5 lá khác nhau.',
+    }
+  }
+  if (cards.length === 5) {
+    const hasBomb = cards.some(
+      (c) => c.type === 'explodingkitten' || c.type === 'implodingkitten' || c.type === 'devilcat',
+    )
+    if (hasBomb) {
+      return {
+        valid: false,
+        combo: null,
+        hint: '',
+        error: 'Không thể dùng lá bom trong combo 5 lá.',
+      }
+    }
+    const keys = cards.filter((c) => c.type !== 'feralcat').map(comboFiveKey)
+    if (new Set(keys).size === keys.length) {
+      return {
+        valid: true,
+        combo: 'five',
+        hint: 'Combo 5 lá khác nhau: chọn 1 lá từ chồng bài bỏ',
+        error: '',
+      }
+    }
+    return {
+      valid: false,
+      combo: null,
+      hint: '',
+      error: 'Combo 5 lá cần 5 lá khác nhau (không trùng loại hoặc trùng hình mèo).',
     }
   }
   const hasWild = cards.some((c) => c.type === 'feralcat' || c.type === 'clone')

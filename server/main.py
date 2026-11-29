@@ -18,6 +18,7 @@ from .engine.deck import available_desks, desk_catalog, desk_detail
 from .rooms import (
     AUTH_CLOSE_CODE,
     MANAGER,
+    MAX_NAME_LENGTH,
     MAX_PLAYERS,
     ROOM_UNAVAILABLE_CLOSE_CODE,
     UNKNOWN_ROOM_CLOSE_CODE,
@@ -385,8 +386,8 @@ async def ws_room(ws: WebSocket, code: str, name: str = "", token: str | None = 
         await _close(ws, UNKNOWN_ROOM_CLOSE_CODE)
         return
     clean = (name or "").strip()
-    if not clean or len(clean) > 64:
-        await _send_error(ws, "Tên không hợp lệ", code="INVALID_NAME")
+    if not clean or len(clean) > MAX_NAME_LENGTH:
+        await _send_error(ws, f"Tên phải từ 1 đến {MAX_NAME_LENGTH} ký tự", code="INVALID_NAME")
         await _close(ws, AUTH_CLOSE_CODE)
         return
 

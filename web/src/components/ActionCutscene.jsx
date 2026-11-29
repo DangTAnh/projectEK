@@ -24,6 +24,7 @@ export function getActionDuration(fx) {
   const ct = fx?.card_type || fx?.cardType
   if (ct === 'barkingkitten') return 1780
   if (ct === 'imploding_arm') return 1680
+  if (ct === 'combo_five') return 1560
   if (ct === 'clone') return 1480
   if (ct === 'combo_pair' || ct === 'combo_three') return 1440
   return 1350
@@ -260,12 +261,17 @@ export function resolveActionPreset(fxEvent) {
       }
 
     case 'combo_pair':
-    case 'combo_three': {
-      const comboCount = cardType === 'combo_three' ? 3 : 2
+    case 'combo_three':
+    case 'combo_five': {
+      const comboCount = cardType === 'combo_five' ? 5 : cardType === 'combo_three' ? 3 : 2
       return {
         family: 'combo',
         tone: 'gold',
-        stamp: cardType === 'combo_three' ? 'TRIPLE COMBO!' : 'PAIR COMBO!',
+        stamp: cardType === 'combo_five'
+          ? 'FIVE CARD COMBO!'
+          : cardType === 'combo_three'
+            ? 'TRIPLE COMBO!'
+            : 'PAIR COMBO!',
         primaryImg: '/ui/fx/steal-hand.png',
         primaryFallback: '/handout.png',
         comboCardImg: source ? `/static/cards/${source}/0.jpg` : '/static/cards/cat/0.jpg',
@@ -275,7 +281,11 @@ export function resolveActionPreset(fxEvent) {
         target,
         count: comboCount,
         cardType,
-        subText: cardType === 'combo_three' ? 'CALL A CARD' : 'BLIND STEAL',
+        subText: cardType === 'combo_five'
+          ? 'PICK FROM DISCARD'
+          : cardType === 'combo_three'
+            ? 'CALL A CARD'
+            : 'BLIND STEAL',
       }
     }
 
@@ -524,16 +534,26 @@ export default React.memo(function ActionCutscene({ fx }) {
 
       {preset.family === 'combo' && (
         <div className={`ac-combo-fan is-count-${preset.comboCount || 2}`}>
-          <div className="ac-combo-card cc1">
-            <CutsceneImg src={preset.comboCardImg} fallback={preset.comboFallback} className="ac-card-img" resetKey={key} />
-          </div>
-          <div className="ac-combo-card cc2">
-            <CutsceneImg src={preset.comboCardImg} fallback={preset.comboFallback} className="ac-card-img" resetKey={key} />
-          </div>
-          {preset.comboCount === 3 && (
-            <div className="ac-combo-card cc3">
-              <CutsceneImg src={preset.comboCardImg} fallback={preset.comboFallback} className="ac-card-img" resetKey={key} />
-            </div>
+          {preset.comboCount === 5 ? (
+            ['/static/cards/cat/0.jpg', '/static/cards/cat/2.jpg', '/static/cards/cat/5.jpg', '/static/cards/cat/7.jpg', '/static/cards/cat/10.jpg'].map((imgSrc, i) => (
+              <div key={i} className={`ac-combo-card cc${i + 1}`}>
+                <CutsceneImg src={imgSrc} fallback={preset.comboFallback} className="ac-card-img" resetKey={key} />
+              </div>
+            ))
+          ) : (
+            <>
+              <div className="ac-combo-card cc1">
+                <CutsceneImg src={preset.comboCardImg} fallback={preset.comboFallback} className="ac-card-img" resetKey={key} />
+              </div>
+              <div className="ac-combo-card cc2">
+                <CutsceneImg src={preset.comboCardImg} fallback={preset.comboFallback} className="ac-card-img" resetKey={key} />
+              </div>
+              {preset.comboCount === 3 && (
+                <div className="ac-combo-card cc3">
+                  <CutsceneImg src={preset.comboCardImg} fallback={preset.comboFallback} className="ac-card-img" resetKey={key} />
+                </div>
+              )}
+            </>
           )}
         </div>
       )}

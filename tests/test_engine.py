@@ -215,6 +215,291 @@ class TestDrawResolution:
         assert streak is not None  # giữ bom MIỄN LÀ streaking còn trên tay
         assert any(c.type == "explodingkitten" for c in p.hand)  # giữ bom trên tay
 
+    def test_streaking_priority_over_defuse_accept_and_decline(self):
+        # 1. Có cả Streaking Kitten + Defuse rút EK đầu -> hỏi Streaking trước, chọn True giữ EK và bảo toàn Defuse
+        g = make_game(2)
+        first = cur(g).name
+        p = g.players[first]
+        assert find_hand(g, first, "defuse") is not None
+        give(g, first, "streakingkitten", 1)
+        put_top_safe(g, "explodingkitten")
+        g.draw(first)
+        assert g.pending is not None
+        assert g.pending["kind"] == "yes_no"
+        assert g.pending["data"]["question"] == (
+            "Dùng Streaking Kitten giữ Exploding Kitten trên tay (không tốn Defuse)?"
+        )
+        assert g.pending["data"]["card"]["type"] == "explodingkitten"
+        assert find_hand(g, first, "defuse") is not None  # chưa tiêu tốn Defuse
+
+        g.respond(first, {"value": True})
+        assert g.pending is None
+        assert p.alive is True
+        assert find_hand(g, first, "streakingkitten") is not None
+        assert find_hand(g, first, "explodingkitten") is not None
+        assert find_hand(g, first, "defuse") is not None
+
+        # 2. Chọn False -> rơi xuống dùng Defuse (pick_index)
+        g2 = make_game(2)
+        first2 = cur(g2).name
+        p2 = g2.players[first2]
+        give(g2, first2, "streakingkitten", 1)
+        put_top_safe(g2, "explodingkitten")
+        g2.draw(first2)
+        assert g2.pending["kind"] == "yes_no"
+        g2.respond(first2, {"value": False})
+        assert g2.pending is not None
+        assert g2.pending["kind"] == "pick_index"
+        assert g2.pending["data"]["reason"] == "defuse"
+        assert find_hand(g2, first2, "defuse") is None
+        assert find_hand(g2, first2, "streakingkitten") is not None
+        assert find_hand(g2, first2, "explodingkitten") is None
+        g2.respond(first2, {"index": 0})
+        assert g2.pending is None
+        assert p2.alive is True
+
+    def test_streaking_second_exploding_kitten_falls_through_or_kills(self):
+        # 1. Đang giữ Streaking + EK thứ 1 + Defuse -> rút EK thứ 2 -> bỏ qua Streaking, dùng ngay Defuse
+        g = make_game(3)
+        first = cur(g).name
+        p = g.players[first]
+        p.hand = [c for c in p.hand if c.type not in ("zombiekitten", "godcat", "explodingkitten")]
+        if not p.has_type("defuse"):
+            give(g, first, "defuse")
+        give(g, first, "streakingkitten", 1)
+        ek1 = Card(id="explodingkitten.0.held", type="explodingkitten", variant=0)
+        p.hand.append(ek1)
+        ek2 = g.debug_put_deck("explodingkitten", index=0)
+
+        g.draw(first)
+        assert g.pending is not None
+        assert g.pending["kind"] == "pick_index"
+        assert g.pending["data"]["reason"] == "defuse"
+        assert find_hand(g, first, "defuse") is None
+        assert ek1 in p.hand
+        assert ek2 not in p.hand
+        g.respond(first, {"index": 0})
+        assert g.pending is None
+        assert p.alive is True
+        assert ek1 in p.hand
+
+        # 2. Không còn Defuse/Zombie/Godcat -> EK thứ 2 giết người chơi
+        g2 = make_game(3)
+        first2 = cur(g2).name
+        p2 = g2.players[first2]
+        p2.hand = [c for c in p2.hand if c.type not in ("defuse", "zombiekitten", "godcat", "explodingkitten")]
+        give(g2, first2, "streakingkitten", 1)
+        ek1_b = Card(id="explodingkitten.0.held2", type="explodingkitten", variant=0)
+        p2.hand.append(ek1_b)
+        ek2_b = g2.debug_put_deck("explodingkitten", index=0)
+
+        g2.draw(first2)
+        assert p2.alive is False
+        assert g2.pending is None
+        assert ek2_b in g2.grave
+
+    def test_receive_bomb_streaking_priority_and_imploding_bypass(self):
+        # 1. Nhận Exploding Kitten qua _receive_card khi có Streaking + Defuse -> hỏi Streaking trước
+        g = make_game(2)
+        target = g.order[1]
+        p = g.players[target]
+        p.hand = [c for c in p.hand if c.type not in ("zombiekitten", "godcat", "explodingkitten")]
+        if not p.has_type("defuse"):
+            give(g, target, "defuse")
+        give(g, target, "streakingkitten", 1)
+        ek = Card(id="explodingkitten.0.recv", type="explodingkitten", variant=0)
+
+        g._receive_card(p, ek)
+        assert g.pending is not None
+        assert g.pending["kind"] == "yes_no"
+        assert g.pending["owner"] == target
+        assert g.pending["data"]["question"] == (
+            "Dùng Streaking Kitten giữ Exploding Kitten trên tay (không tốn Defuse)?"
+        )
+        assert g.pending["data"]["card"]["type"] == "explodingkitten"
+        assert find_hand(g, target, "defuse") is not None
+
+        g.respond(target, {"value": True})
+        assert g.pending is None
+        assert ek in p.hand
+        assert find_hand(g, target, "streakingkitten") is not None
+        assert find_hand(g, target, "defuse") is not None
+
+        # 2. Nhận Imploding Kitten qua _receive_card -> KHÔNG kích hoạt Streaking Kitten, rơi xuống Defuse
+        g2 = make_game(2)
+        target2 = g2.order[1]
+        p2 = g2.players[target2]
+        p2.hand = [c for c in p2.hand if c.type not in ("zombiekitten", "godcat", "explodingkitten")]
+        if not p2.has_type("defuse"):
+            give(g2, target2, "defuse")
+        give(g2, target2, "streakingkitten", 1)
+        imp = Card(id="implodingkitten.0.recv", type="implodingkitten", variant=0)
+
+        g2._receive_card(p2, imp)
+        assert g2.pending is not None
+        assert g2.pending["kind"] == "pick_index"
+        assert g2.pending["data"]["reason"] == "defuse_receive"
+        assert find_hand(g2, target2, "defuse") is None
+
+    def test_blind_streaking_priority_over_standby_defuse(self):
+        g = make_game(3)
+        first = cur(g).name
+        p = g.players[first]
+        p.blind = True
+        p.standby_defuse = True
+        p.hand = [Card(id="streakingkitten.0.bsp", type="streakingkitten", variant=0)]
+        bomb = g.debug_put_deck("explodingkitten", index=0)
+
+        g.draw(first)
+        assert p.alive is True
+        assert p.blind is False
+        assert p.standby_defuse is True
+        assert bomb in p.hand
+        assert g.pending is None
+
+    def test_streaking_receive_second_bomb_cannot_hold_two(self):
+        # Đang giữ Streaking + EK thứ 1 + Defuse -> nhận thêm EK thứ 2 (vd Favor/Combo) -> dùng Defuse, không giữ 2 bom
+        g = make_game(2)
+        target = g.order[1]
+        p = g.players[target]
+        p.hand = [c for c in p.hand if c.type not in ("zombiekitten", "godcat", "explodingkitten")]
+        if not p.has_type("defuse"):
+            give(g, target, "defuse")
+        give(g, target, "streakingkitten", 1)
+        ek1 = Card(id="explodingkitten.0.r1", type="explodingkitten", variant=0)
+        p.hand.append(ek1)
+        ek2 = Card(id="explodingkitten.0.r2", type="explodingkitten", variant=0)
+
+        g._receive_card(p, ek2)
+        assert g.pending is not None
+        assert g.pending["kind"] == "pick_index"
+        assert g.pending["data"]["reason"] == "defuse_receive"
+        assert sum(1 for c in p.hand if c.type == "explodingkitten") == 1
+        assert ek1 in p.hand
+        g.respond(target, {"index": 0})
+        assert p.alive is True
+
+        # Không có Defuse/Zombie/Godcat -> nhận EK thứ 2 sẽ chết ngay
+        g2 = make_game(2)
+        t2 = g2.order[1]
+        p2 = g2.players[t2]
+        p2.hand = [Card(id="streakingkitten.0.r2b", type="streakingkitten", variant=0), Card(id="explodingkitten.0.r1b", type="explodingkitten", variant=0)]
+        ek2_b = Card(id="explodingkitten.0.r2b", type="explodingkitten", variant=0)
+        g2._receive_card(p2, ek2_b)
+        assert p2.alive is False
+        assert sum(1 for c in p2.hand if c.type == "explodingkitten") == 1
+
+    def test_streaking_illtakethat_second_bomb_cannot_hold_two(self):
+        g = make_game(2)
+        actor = cur(g).name
+        victim = g.order[1]
+        pa = g.players[actor]
+        pa.hand = [c for c in pa.hand if c.type not in ("zombiekitten", "godcat", "explodingkitten")]
+        if not pa.has_type("defuse"):
+            give(g, actor, "defuse")
+        give(g, actor, "streakingkitten", 1)
+        ek1 = Card(id="explodingkitten.0.it1", type="explodingkitten", variant=0)
+        pa.hand.append(ek1)
+
+        g.players[victim].illtake_by = actor
+        force_turn(g, victim)
+        ek2 = g.debug_put_deck("explodingkitten", index=0)
+        g.draw(victim)
+
+        assert g.pending is not None
+        assert g.pending["owner"] == actor
+        assert g.pending["kind"] == "pick_index"
+        assert g.pending["data"]["reason"] == "defuse"
+        assert sum(1 for c in pa.hand if c.type == "explodingkitten") == 1
+        assert ek1 in pa.hand
+        assert ek2 not in pa.hand
+
+    def test_feed_the_dead_enforces_streaking_one_bomb_cap(self):
+        # 1. Người chết không có Streaking Kitten (chỉ có 1 Defuse) được dâng 2 EK -> EK1 tốn Defuse, EK2 giết chết
+        g = make_game(4)
+        actor, g1, g2, dead_name = g.order[0], g.order[1], g.order[2], g.order[3]
+        force_turn(g, actor)
+        g.players[dead_name].alive = False
+        g.players[dead_name].hand = [Card(id="defuse.0.fd_target", type="defuse", variant=0)]
+
+        ek1 = Card(id="explodingkitten.0.fd1", type="explodingkitten", variant=0)
+        ek2 = Card(id="explodingkitten.0.fd2", type="explodingkitten", variant=0)
+        ftd = give(g, actor, "feedthedead")
+        g.players[actor].hand = [ftd]
+        g.players[g1].hand = [ek1]
+        g.players[g2].hand = [ek2]
+
+        g.play_card(actor, ftd.id)
+        all_pass(g)
+        assert g.pending["kind"] == "pick_player"
+        g.respond(actor, {"player": dead_name})
+        assert g.pending["owner"] == g1
+        g.respond(g1, {"card_id": ek1.id})
+        assert g.pending["owner"] == g2
+        g.respond(g2, {"card_id": ek2.id})
+
+        assert g.players[dead_name].alive is True
+        assert g.pending is not None
+        assert g.pending["owner"] == dead_name
+        assert g.pending["kind"] == "pick_index"
+        g.respond(dead_name, {"index": 0})
+        assert g.players[dead_name].alive is False
+
+        # 2. Người chết có sẵn Streaking + Defuse, nhận 2 EK -> giữ đúng 1 EK, EK2 tốn Defuse
+        g_ok = make_game(4)
+        a_ok, g1_ok, g2_ok, dead_ok = g_ok.order[0], g_ok.order[1], g_ok.order[2], g_ok.order[3]
+        force_turn(g_ok, a_ok)
+        g_ok.players[dead_ok].alive = False
+        g_ok.players[dead_ok].hand = [
+            Card(id="streakingkitten.0.fd_ok", type="streakingkitten", variant=0),
+            Card(id="defuse.0.fd_ok", type="defuse", variant=0),
+        ]
+        ek_a = Card(id="explodingkitten.0.fda", type="explodingkitten", variant=0)
+        ek_b = Card(id="explodingkitten.0.fdb", type="explodingkitten", variant=0)
+        ftd_ok = give(g_ok, a_ok, "feedthedead")
+        g_ok.players[a_ok].hand = [ftd_ok]
+        g_ok.players[g1_ok].hand = [ek_a]
+        g_ok.players[g2_ok].hand = [ek_b]
+        g_ok.play_card(a_ok, ftd_ok.id)
+        all_pass(g_ok)
+        g_ok.respond(a_ok, {"player": dead_ok})
+        g_ok.respond(g1_ok, {"card_id": ek_a.id})
+        g_ok.respond(g2_ok, {"card_id": ek_b.id})
+
+        assert g_ok.players[dead_ok].alive is True
+        assert sum(1 for c in g_ok.players[dead_ok].hand if c.type == "explodingkitten") == 1
+        assert g_ok.pending is not None
+        assert g_ok.pending["kind"] == "pick_index"
+        g_ok.respond(dead_ok, {"index": 0})
+        assert g_ok.pending is None
+        assert g_ok.players[dead_ok].alive is True
+        assert sum(1 for c in g_ok.players[dead_ok].hand if c.type == "explodingkitten") == 1
+
+    def test_streaking_keep_callback_defensively_blocks_second_bomb(self):
+        g = make_game(2)
+        first = cur(g).name
+        p = g.players[first]
+        p.hand = [c for c in p.hand if c.type not in ("zombiekitten", "godcat", "explodingkitten")]
+        if not p.has_type("defuse"):
+            give(g, first, "defuse")
+        give(g, first, "streakingkitten", 1)
+        ek1 = Card(id="explodingkitten.0.cb1", type="explodingkitten", variant=0)
+        ek2 = Card(id="explodingkitten.0.cb2", type="explodingkitten", variant=0)
+        p.hand.append(ek1)
+
+        g._streaking_keep(p, ek2, remaining=1, end_after=False)
+        assert ek2 not in p.hand
+        assert sum(1 for c in p.hand if c.type == "explodingkitten") == 1
+        assert g.pending is not None and g.pending["kind"] == "pick_index"
+        g.respond(first, {"index": 0})
+
+        p.hand.append(Card(id="defuse.0.cb2", type="defuse", variant=0))
+        ek3 = Card(id="explodingkitten.0.cb3", type="explodingkitten", variant=0)
+        g._streaking_keep_received(p, ek3)
+        assert ek3 not in p.hand
+        assert sum(1 for c in p.hand if c.type == "explodingkitten") == 1
+        assert g.pending is not None and g.pending["kind"] == "pick_index"
+
     def test_imploding_first_lay_faceup_back(self):
         g = make_game(2)
         first = cur(g).name
@@ -604,6 +889,154 @@ class TestComboSteal:
         g.play_combo(first, "pair", [c1.id, c1_dup.id])
         all_pass(g)
         assert g.pending is not None and g.pending["kind"] == "pick_player"
+
+    def test_five_different_cats_picks_card_from_discard(self):
+        g = make_game(2)
+        first = cur(g).name
+        target = give(g, first, "defuse")
+        g.players[first].hand.remove(target)
+        g.grave.append(target)
+
+        cats = [give(g, first, "cat", v) for v in (0, 2, 5, 7, 10)]
+        cat_ids = [c.id for c in cats]
+        g.play_combo(first, "five", cat_ids)
+        all_pass(g)
+
+        assert g.pending is not None
+        assert g.pending["kind"] == "pick_card"
+        assert g.pending["owner"] == first
+        assert g.pending["data"]["source"] == "discard_pile"
+        offered_ids = {c["id"] for c in g.pending["data"]["cards"]}
+        assert target.id in offered_ids
+        assert not (offered_ids & set(cat_ids))  # 5 lá vừa đánh không được nằm trong danh sách nhặt
+
+        g.respond(first, {"card_id": target.id})
+        assert g.pending is None
+        assert target in g.players[first].hand
+        assert target not in g.grave
+        for c in cats:
+            assert c in g.grave
+
+    def test_five_combo_with_feral_and_mixed_cards(self):
+        # 4 mèo khác hình + 1 Feral Cat
+        g = make_game(2)
+        first = cur(g).name
+        prize = give(g, first, "attack2x")
+        g.players[first].hand.remove(prize)
+        g.grave.append(prize)
+
+        cards = [
+            give(g, first, "cat", 0),
+            give(g, first, "cat", 1),
+            give(g, first, "cat", 2),
+            give(g, first, "cat", 3),
+            give(g, first, "feralcat", 0),
+        ]
+        g.play_combo(first, "five", [c.id for c in cards])
+        all_pass(g)
+        assert g.pending["data"]["source"] == "discard_pile"
+        g.respond(first, {"card_id": prize.id})
+        assert prize in g.players[first].hand
+
+        # 5 lá kết hợp action + cat khác nhau
+        g2 = make_game(2)
+        p2 = cur(g2).name
+        prize2 = give(g2, p2, "favor")
+        g2.players[p2].hand.remove(prize2)
+        g2.grave.append(prize2)
+        mixed = [
+            give(g2, p2, "skip"),
+            give(g2, p2, "shuffle"),
+            give(g2, p2, "seethefuture3x"),
+            give(g2, p2, "cat", 0),
+            give(g2, p2, "cat", 5),
+        ]
+        g2.play_combo(p2, "five", [c.id for c in mixed])
+        all_pass(g2)
+        g2.respond(p2, {"card_id": prize2.id})
+        assert prize2 in g2.players[p2].hand
+
+    def test_five_combo_rejects_duplicates_bombs_empty_discard_and_invalid_pick(self):
+        g = make_game(2)
+        first = cur(g).name
+
+        # Chồng bài bỏ rỗng (hoặc chỉ toàn bom) -> từ chối, không trừ bài trên tay
+        bomb_grave = give(g, first, "explodingkitten", 0)
+        g.players[first].hand.remove(bomb_grave)
+        g.grave = [bomb_grave]
+        five_cats = [give(g, first, "cat", v) for v in (0, 1, 2, 3, 4)]
+        with pytest.raises(GameError):
+            g.play_combo(first, "five", [c.id for c in five_cats])
+        assert all(c in g.players[first].hand for c in five_cats)
+
+        # Thêm lá hợp lệ vào chồng bài bỏ để kiểm tra các rule khác
+        prize = give(g, first, "skip")
+        g.players[first].hand.remove(prize)
+        g.grave.append(prize)
+
+        # Trùng hình mèo
+        dup_cats = [give(g, first, "cat", v) for v in (10, 10, 11, 12, 13)]
+        with pytest.raises(GameError):
+            g.play_combo(first, "five", [c.id for c in dup_cats])
+
+        # Trùng loại action
+        dup_act = [
+            give(g, first, "reverse"),
+            give(g, first, "reverse"),
+            give(g, first, "cat", 5),
+            give(g, first, "cat", 6),
+            give(g, first, "cat", 7),
+        ]
+        with pytest.raises(GameError):
+            g.play_combo(first, "five", [c.id for c in dup_act])
+
+        # Chứa bom trong 5 lá
+        bomb_hand = give(g, first, "implodingkitten", 0)
+        with pytest.raises(GameError):
+            g.play_combo(first, "five", [bomb_hand.id] + [c.id for c in five_cats[:4]])
+
+        # Nhặt nhầm 1 trong 5 lá vừa đánh hoặc nhặt bom -> raise GameError và giữ nguyên pending
+        g.play_combo(first, "five", [c.id for c in five_cats])
+        all_pass(g)
+        assert g.pending is not None
+        with pytest.raises(GameError):
+            g.respond(first, {"card_id": five_cats[0].id})
+        with pytest.raises(GameError):
+            g.respond(first, {"card_id": bomb_grave.id})
+        assert g.pending is not None
+        g.respond(first, {"card_id": prize.id})
+        assert prize in g.players[first].hand
+
+    def test_five_combo_noped_cancels_discard_pick(self):
+        g = make_game(2)
+        first, other = cur(g).name, g.order[1]
+        prize = give(g, first, "defuse")
+        g.players[first].hand.remove(prize)
+        g.grave.append(prize)
+        give(g, other, "nope")
+        cats = [give(g, first, "cat", v) for v in (0, 2, 5, 7, 10)]
+        g.play_combo(first, "five", [c.id for c in cats])
+        g.stack_nope(other)
+        all_pass(g)
+        assert g.pending is None
+        assert prize in g.grave
+        assert all(c in g.grave for c in cats)
+
+    def test_five_combo_dead_pending_auto_resolves(self):
+        g = make_game(3)
+        first = cur(g).name
+        prize = give(g, first, "skip")
+        g.players[first].hand.remove(prize)
+        g.grave.append(prize)
+        cats = [give(g, first, "cat", v) for v in (0, 1, 2, 3, 4)]
+        g.play_combo(first, "five", [c.id for c in cats])
+        all_pass(g)
+        assert g.pending["kind"] == "pick_card"
+        assert g.pending["data"]["source"] == "discard_pile"
+        g.players[first].alive = False
+        assert g.auto_resolve_dead_pending() is True
+        assert g.pending is None
+        assert prize in g.players[first].hand
 
     def test_receive_bomb_kills_without_defuse(self):
         g = make_game(2)

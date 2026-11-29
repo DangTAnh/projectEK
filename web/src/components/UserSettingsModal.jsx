@@ -8,6 +8,7 @@ import {
 } from '../utils/userSettings.js'
 import { playSfx, warmUpSfx } from '../utils/sfx.js'
 import { playVoice, warmUpVoice } from '../utils/voice.js'
+import { BGM_TRACKS, getCurrentBgmTrack, nextBgmTrack, previewBgm, warmUpBgm } from '../utils/bgm.js'
 import './UserSettingsModal.css'
 
 const SAMPLE_VOICE_CUES = ['your_turn', 'seethefuture', 'attack', 'skip', 'defuse']
@@ -43,9 +44,13 @@ export default function UserSettingsModal({ open, onClose }) {
   const [tab, setTab] = useState('audio')
   const [settings, setSettings] = useState(() => getUserSettings())
   const [previewHint, setPreviewHint] = useState('')
+  const [activeTrack, setActiveTrack] = useState(() => getCurrentBgmTrack(getUserSettings()))
   const sampleIdxRef = useRef(0)
 
-  useEffect(() => subscribeUserSettings(setSettings), [])
+  useEffect(() => subscribeUserSettings((next) => {
+    setSettings(next)
+    setActiveTrack(getCurrentBgmTrack(next))
+  }), [])
 
   useEffect(() => {
     if (!open) {
@@ -90,6 +95,34 @@ export default function UserSettingsModal({ open, onClose }) {
     setPreviewHint('')
     warmUpSfx()
     playSfx('turn')
+  }
+
+  function handlePreviewBgm() {
+    if (settings.muted) {
+      setPreviewHint('Đang bật Tắt toàn bộ âm thanh — hãy tắt Mute để nghe thử.')
+      return
+    }
+    if (!settings.bgmEnabled || settings.masterVolume === 0 || settings.bgmVolume === 0) {
+      setPreviewHint('Nhạc nền (BGM) đang tắt hoặc âm lượng bằng 0%.')
+      return
+    }
+    setPreviewHint('')
+    previewBgm()
+    setActiveTrack(getCurrentBgmTrack(settings))
+  }
+
+  function handleNextBgm() {
+    if (settings.muted) {
+      setPreviewHint('Đang bật Tắt toàn bộ âm thanh — hãy tắt Mute để đổi bài.')
+      return
+    }
+    if (!settings.bgmEnabled || settings.masterVolume === 0 || settings.bgmVolume === 0) {
+      setPreviewHint('Nhạc nền (BGM) đang tắt hoặc âm lượng bằng 0%.')
+      return
+    }
+    setPreviewHint('')
+    const next = nextBgmTrack()
+    setActiveTrack(next)
   }
 
   return (
@@ -211,6 +244,94 @@ export default function UserSettingsModal({ open, onClose }) {
                     onChange={(e) => updateUserSettings({ voiceVolume: Number(e.target.value) })}
                   />
                   <span className="usm-pct">{settings.voiceVolume}%</span>
+                </div>
+              </div>
+
+              <div className={`usm-card-group ${settings.muted ? 'is-dim' : ''}`}>
+                <div className="usm-group-head">
+                  <div className="usm-copy">
+                    <span id="usm-lbl-bgm" className="usm-label">Nhạc nền (BGM)</span>
+                    <span className="usm-desc">Nhạc jazz / noir nhẹ nhàng cho sảnh chờ và bàn đấu</span>
+                  </div>
+                  <div className="usm-group-actions">
+                    <button
+                      type="button"
+                      className="usm-preview-btn"
+                      onClick={handleNextBgm}
+                      title="Chuyển sang bản nhạc nền kế tiếp"
+                    >
+                      Đổi bài
+                    </button>
+                    <button
+                      type="button"
+                      className="usm-preview-btn"
+                      onClick={handlePreviewBgm}
+                    >
+                      Nghe thử
+                    </button>
+                    <ToggleSwitch
+                      labelId="usm-lbl-bgm"
+                      checked={settings.bgmEnabled}
+                      onChange={(v) => {
+                        setPreviewHint('')
+                        const next = updateUserSettings({ bgmEnabled: v })
+                        if (v && !next.muted && next.masterVolume > 0 && next.bgmVolume > 0) {
+                          warmUpBgm()
+                        }
+                      }}
+                    />
+                  </div>
+                </div>
+                <div className={`usm-slider-row ${!settings.bgmEnabled ? 'is-dim' : ''}`}>
+                  <label htmlFor="usm-bgm-vol" className="usm-sub-label">Âm lượng nhạc nền</label>
+                  <input
+                    id="usm-bgm-vol"
+                    className="usm-slider"
+                    type="range"
+                    min={0}
+                    max={100}
+                    step={1}
+                    value={settings.bgmVolume}
+                    disabled={!settings.bgmEnabled}
+                    onChange={(e) => updateUserSettings({ bgmVolume: Number(e.target.value) })}
+                  />
+                  <span className="usm-pct">{settings.bgmVolume}%</span>
+                </div>
+                <div className={`usm-bgm-picker ${!settings.bgmEnabled ? 'is-dim' : ''}`}>
+                  <div className="usm-bgm-tracks" role="radiogroup" aria-label="Chọn nhạc nền">
+                    <button
+                      type="button"
+                      role="radio"
+                      aria-checked={settings.bgmTrack === 'auto'}
+                      className={`usm-track-chip ${settings.bgmTrack === 'auto' ? 'active' : ''}`}
+                      disabled={!settings.bgmEnabled}
+                      onClick={() => {
+                        updateUserSettings({ bgmTrack: 'auto' })
+                        if (!settings.muted && settings.bgmEnabled && settings.bgmVolume > 0) warmUpBgm()
+                      }}
+                    >
+                      Tự động
+                    </button>
+                    {BGM_TRACKS.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="radio"
+                        aria-checked={settings.bgmTrack === t.id}
+                        className={`usm-track-chip ${settings.bgmTrack === t.id ? 'active' : ''}`}
+                        disabled={!settings.bgmEnabled}
+                        onClick={() => {
+                          updateUserSettings({ bgmTrack: t.id })
+                          if (!settings.muted && settings.bgmEnabled && settings.bgmVolume > 0) warmUpBgm()
+                        }}
+                      >
+                        {t.label}
+                      </button>
+                    ))}
+                  </div>
+                  <span className="usm-bgm-meta">
+                    Đang chọn: <b>{activeTrack?.label}</b> — {activeTrack?.mood} · Kevin MacLeod (CC-BY)
+                  </span>
                 </div>
               </div>
 

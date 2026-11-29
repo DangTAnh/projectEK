@@ -9,7 +9,7 @@ from pathlib import Path
 import random
 import secrets
 import time
-from collections import Counter
+from collections import Counter, deque
 
 from fastapi import WebSocket
 
@@ -21,6 +21,11 @@ logger = logging.getLogger(__name__)
 
 MAX_PLAYERS = 9
 MAX_SPECTATORS = 20
+MAX_NAME_LENGTH = 32
+MAX_CHAT_LENGTH = 200
+MAX_CHAT_HISTORY = 60
+CHAT_RATE_WINDOW = 5.0
+CHAT_RATE_LIMIT = 5
 MAX_CUSTOM_DESKS = 12
 MAX_CUSTOM_CARD_TOTAL = 200
 MIN_CUSTOM_NONBOMB_CARDS = 10
@@ -358,6 +363,9 @@ class Room:
         self.sessions: dict[str, str] = {}  # name -> token reconnect không đoán được
         self.spectators: set[str] = set()
         self._disconnected_at: dict[str, float] = {}  # lobby: thời điểm ngắt kết nối
+        self.chat: list[dict] = []
+        self._chat_seq: int = 0
+        self._chat_hits: dict[str, deque[float]] = {}
         self.last_active = time.time()
         self._lock = asyncio.Lock()
         self._nope_task: asyncio.Task | None = None
@@ -472,15 +480,15 @@ class Room:
         """Kiểm tra điều kiện vào phòng và đăng ký socket nguyên tử dưới lock."""
         async with self._lock:
             clean = (name or "").strip()
-            if not clean or len(clean) > 64:
-                raise SessionError("Tên không hợp lệ", code="INVALID_NAME")
+            if not clean or len(clean) > MAX_NAME_LENGTH:
+                raise SessionError(f"Tên phải từ 1 đến {MAX_NAME_LENGTH} ký tự", code="INVALID_NAME")
             return self.register(clean, ws, session)
 
     def register(self, name: str, ws: WebSocket, session: str | None = None) -> str:
         """Đăng ký socket cho một tên, chống chiếm đoạt socket đang hoạt động."""
         clean = (name or "").strip()
-        if not clean or len(clean) > 64:
-            raise SessionError("Tên không hợp lệ", code="INVALID_NAME")
+        if not clean or len(clean) > MAX_NAME_LENGTH:
+            raise SessionError(f"Tên phải từ 1 đến {MAX_NAME_LENGTH} ký tự", code="INVALID_NAME")
         self.touch()
         self._prune_lobby_sessions()
         is_spec = self._is_spectator(clean)
@@ -722,6 +730,7 @@ class Room:
                     {k: v for k, v in d.items() if k != "cards"}
                     for d in self.custom_desks.values()
                 ],
+                "chat": [dict(m) for m in self.chat],
                 "you": {
                     "name": name,
                     "alive": not is_spec,
@@ -766,6 +775,7 @@ class Room:
                     {k: v for k, v in d.items() if k != "cards"}
                     for d in self.custom_desks.values()
                 ],
+                "chat": [dict(m) for m in self.chat],
                 "you": {
                     "name": name,
                     "alive": True,
@@ -828,6 +838,7 @@ class Room:
         view["ready"] = sorted(self.ready)
         view["settings"] = settings
         view["spectator_count"] = spec_count
+        view["chat"] = [dict(m) for m in self.chat]
         for p in view.get("players", []):
             p["connected"] = p["name"] in self.conns
             p["avatar"] = self.avatars.get(p["name"])
@@ -1069,6 +1080,39 @@ class Room:
                     self._close_later(ws, 1000)
                 return
 
+            if act == "chat":
+                raw_text = msg.get("text")
+                if not isinstance(raw_text, str):
+                    raise GameError("Tin nhắn không hợp lệ")
+                clean_text = " ".join(raw_text.splitlines()).strip()
+                if not clean_text:
+                    raise GameError("Tin nhắn không được để trống")
+                if len(clean_text) > MAX_CHAT_LENGTH:
+                    raise GameError(f"Tin nhắn tối đa {MAX_CHAT_LENGTH} ký tự")
+                now_mono = time.monotonic()
+                cutoff = now_mono - CHAT_RATE_WINDOW
+                bucket = self._chat_hits.setdefault(clean, deque())
+                while bucket and bucket[0] < cutoff:
+                    bucket.popleft()
+                if len(bucket) >= CHAT_RATE_LIMIT:
+                    raise GameError("Bạn nhắn quá nhanh, chờ vài giây rồi thử lại")
+                bucket.append(now_mono)
+                self._chat_seq += 1
+                self.chat.append(
+                    {
+                        "id": self._chat_seq,
+                        "sender": clean,
+                        "text": clean_text,
+                        "ts": int(time.time() * 1000),
+                        "spectator": is_spec,
+                        "after_log_seq": self.game.log_seq if self.game is not None else 0,
+                    }
+                )
+                if len(self.chat) > MAX_CHAT_HISTORY:
+                    del self.chat[:-MAX_CHAT_HISTORY]
+                await self._broadcast_locked()
+                return
+
             if is_spec:
                 raise GameError("Đang ở chế độ khán giả — chờ ván sau")
 
@@ -1287,9 +1331,9 @@ class Room:
                 g.play_card(clean, card_id, as_type=as_type)
             elif act == "combo":
                 combo = self._need_text(msg, "combo")
-                if combo not in ("pair", "three"):
+                if combo not in ("pair", "three", "five"):
                     raise GameError("Combo không hợp lệ")
-                need = 2 if combo == "pair" else 3
+                need = {"pair": 2, "three": 3, "five": 5}[combo]
                 g.play_combo(clean, combo, self._need_name_list(msg, "card_ids", need))
             elif act == "draw":
                 g.draw(clean)
@@ -1426,6 +1470,8 @@ class Room:
             self._rotate_rematch_code()
         self._loading = None
         self.game = game
+        for item in self.chat:
+            item["after_log_seq"] = 0
         self.votes = {}
         self.ready.clear()
         self.sessions = {n: t for n, t in self.sessions.items() if n in self.conns}

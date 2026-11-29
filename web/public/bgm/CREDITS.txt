@@ -1,0 +1,11 @@
+Ambient Background Music (BGM) Credits
+======================================
+
+All three ambient tracks in this directory are by Kevin MacLeod (incompetech.com)
+and are licensed under Creative Commons: By Attribution 4.0 License
+(http://creativecommons.org/licenses/by/4.0/).
+
+Tracks:
+- kool-kats.mp3 — "Kool Kats" by Kevin MacLeod (incompetech.com)
+- dances-and-dames.mp3 — "Dances and Dames" by Kevin MacLeod (incompetech.com)
+- night-on-the-docks.mp3 — "Night on the Docks - Sax" by Kevin MacLeod (incompetech.com)

@@ -26,6 +26,7 @@ const REASON_TEXT = {
   potluck: 'Chọn 1 thẻ đặt lên đỉnh deck (Potluck)',
   into_deck: 'Chọn 1 thẻ cài lén vào deck',
   feedthedead: 'Chọn 1 thẻ dâng cho người hồi sinh',
+  combo_five: 'Combo 5 lá — chọn 1 lá từ chồng bài bỏ',
   blind_defuse: 'Đang bị MÙ và rút phải bom — chọn bừa lá úp trên tay để tìm Defuse!',
 }
 
@@ -290,6 +291,17 @@ export default function PendingPanel({
         </div>
       )}
 
+      {kind === 'pick_card' && data.source === 'discard_pile' && (
+        <DiscardPickerForm
+          key={promptKey}
+          cards={data.cards || []}
+          catalog={catalog}
+          connected={connected}
+          onInspectCard={onInspectCard}
+          onPick={(cardId) => respond({ card_id: cardId })}
+        />
+      )}
+
       {kind === 'pick_card' && data.source === 'own_hand' && (
         <div className={`handout-zone ${isBlind ? 'is-blind' : ''}`}>
           <div id="handout-drop" className={`handout-drop ${overHo ? 'over' : ''}`}>
@@ -452,6 +464,114 @@ function ReorderForm({ cards, catalog, connected, onInspectCard, onDone }) {
       >
         Xác nhận thứ tự
       </button>
+    </div>
+  )
+}
+
+function DiscardPickerForm({ cards, catalog, connected, onInspectCard, onPick }) {
+  const [pickedId, setPickedId] = useState(() => cards[0]?.id || '')
+  const [query, setQuery] = useState('')
+
+  useEffect(() => {
+    setPickedId((prev) => (cards.some((c) => c.id === prev) ? prev : (cards[0]?.id || '')))
+  }, [cards])
+
+  const normQuery = query.trim().toLowerCase()
+  const filtered = normQuery
+    ? cards.filter((c) => {
+        const label = getCardName(catalog, c.type, c.variant).toLowerCase()
+        return label.includes(normQuery) || (c.type || '').toLowerCase().includes(normQuery)
+      })
+    : cards
+
+  const activeCard = cards.find((c) => c.id === pickedId) || filtered[0] || cards[0] || null
+  const activeName = activeCard ? getCardName(catalog, activeCard.type, activeCard.variant) : ''
+  const activeMeta = activeCard ? getCardMeta(catalog, activeCard.type) : null
+
+  return (
+    <div className="pend-row discard-picker-layout">
+      <div className="discard-picker-head">
+        <p className="pend-prompt-line">
+          <RealIcon name="hand" size={18} /> Combo 5 lá — chọn 1 lá bất kỳ từ chồng bài bỏ ({cards.length} lá):
+        </p>
+        {cards.length > 6 && (
+          <input
+            type="search"
+            className="discard-picker-search"
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+            placeholder="Tìm nhanh tên lá..."
+            aria-label="Tìm lá trong chồng bài bỏ"
+          />
+        )}
+      </div>
+
+      {filtered.length === 0 ? (
+        <p className="handout-sub">Không tìm thấy lá nào khớp &ldquo;{query}&rdquo;.</p>
+      ) : (
+        <div className="discard-picker-grid" role="listbox" aria-label="Chồng bài bỏ">
+          {filtered.map((c) => {
+            const label = getCardName(catalog, c.type, c.variant)
+            const isPicked = activeCard?.id === c.id
+            return (
+              <div
+                key={c.id}
+                role="option"
+                aria-selected={isPicked}
+                tabIndex={0}
+                className={`discard-picker-item ${isPicked ? 'is-picked' : ''}`}
+                onClick={() => setPickedId(c.id)}
+                onDoubleClick={() => {
+                  if (connected) onPick(c.id)
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter' || e.key === ' ') {
+                    e.preventDefault()
+                    setPickedId(c.id)
+                  }
+                }}
+                title={`${label} (nhấp đúp để nhặt ngay)`}
+              >
+                <div className="discard-picker-cardwrap">
+                  <CardView small card={c} catalog={catalog} />
+                  {onInspectCard && (
+                    <button
+                      type="button"
+                      className="discard-picker-zoom"
+                      aria-label={`Xem chi tiết ${label}`}
+                      title={`Xem chi tiết ${label}`}
+                      onClick={(e) => {
+                        e.stopPropagation()
+                        onInspectCard(c)
+                      }}
+                    >
+                      🔍
+                    </button>
+                  )}
+                </div>
+                <span className="discard-picker-name">{label}</span>
+              </div>
+            )
+          })}
+        </div>
+      )}
+
+      {activeCard && (
+        <div className="discard-picker-foot">
+          <div className="discard-picker-selected">
+            <strong>{activeName}</strong>
+            {activeMeta?.description && <small>{activeMeta.description}</small>}
+          </div>
+          <button
+            type="button"
+            className="primary"
+            disabled={!connected || !activeCard}
+            onClick={() => onPick(activeCard.id)}
+          >
+            Nhặt lá này
+          </button>
+        </div>
+      )}
     </div>
   )
 }

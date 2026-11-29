@@ -1,6 +1,6 @@
 // voiceManifest.js: manifest for pre-generated Fish Audio drama-3 narrator voice-over MP3 cues (8 variants for your_turn, 3 for others)
 
-export const VOICE_ASSET_VERSION = '6'
+export const VOICE_ASSET_VERSION = '7'
 
 export const VOICE_FILES = {
   // Flow
@@ -64,6 +64,10 @@ export const VOICE_FILES = {
   graverobber: ['/voice/graverobber_0.mp3', '/voice/graverobber_1.mp3', '/voice/graverobber_2.mp3'],
   clone: ['/voice/clone_0.mp3', '/voice/clone_1.mp3', '/voice/clone_2.mp3'],
   feedthedead: ['/voice/feedthedead_0.mp3', '/voice/feedthedead_1.mp3', '/voice/feedthedead_2.mp3'],
+
+  // Combos
+  combo_pair: ['/voice/combo_pair_0.mp3', '/voice/combo_pair_1.mp3', '/voice/combo_pair_2.mp3'],
+  combo_five: ['/voice/combo_five_0.mp3', '/voice/combo_five_1.mp3', '/voice/combo_five_2.mp3'],
 }
 
 // Maps every CARD_META card type in server/engine/cards.py to its voice cue id

@@ -4,9 +4,19 @@ import { store } from '../api.js'
 const SETTINGS_KEY = 'ek_user_settings_v1'
 const LEGACY_MUTE_KEY = 'ek_sfx_muted'
 
+export const BGM_TRACK_IDS = Object.freeze([
+  'auto',
+  'kool-kats',
+  'dances-and-dames',
+  'night-on-the-docks',
+])
+
 export const DEFAULT_USER_SETTINGS = Object.freeze({
   muted: false,
   masterVolume: 100,
+  bgmEnabled: true,
+  bgmVolume: 35,
+  bgmTrack: 'auto',
   voiceEnabled: true,
   voiceVolume: 88,
   sfxEnabled: true,
@@ -49,6 +59,9 @@ function normalizeSettings(raw) {
   const out = {
     muted: src.muted !== undefined ? Boolean(src.muted) : d.muted,
     masterVolume: clampVol(src.masterVolume, d.masterVolume),
+    bgmEnabled: src.bgmEnabled !== undefined ? Boolean(src.bgmEnabled) : d.bgmEnabled,
+    bgmVolume: clampVol(src.bgmVolume, d.bgmVolume),
+    bgmTrack: BGM_TRACK_IDS.includes(src.bgmTrack) ? src.bgmTrack : d.bgmTrack,
     voiceEnabled: src.voiceEnabled !== undefined ? Boolean(src.voiceEnabled) : d.voiceEnabled,
     voiceVolume: clampVol(src.voiceVolume, d.voiceVolume),
     sfxEnabled: src.sfxEnabled !== undefined ? Boolean(src.sfxEnabled) : d.sfxEnabled,
@@ -176,4 +189,9 @@ export function getEffectiveSfxVolume(settings = loadInitial()) {
 export function getEffectiveVoiceVolume(settings = loadInitial()) {
   if (settings.muted || !settings.voiceEnabled) return 0
   return Math.max(0, Math.min(1, (settings.masterVolume / 100) * (settings.voiceVolume / 100)))
+}
+
+export function getEffectiveBgmVolume(settings = loadInitial()) {
+  if (settings.muted || !settings.bgmEnabled) return 0
+  return Math.max(0, Math.min(1, (settings.masterVolume / 100) * (settings.bgmVolume / 100)))
 }

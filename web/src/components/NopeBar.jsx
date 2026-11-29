@@ -34,6 +34,7 @@ export default function NopeBar({
     : ''
 
   const anchorRef = useRef({ key: '', startLocal: 0, initialMs: durationMs })
+  const lastSentRef = useRef({ key: '', ts: 0 })
   const [remainingMs, setRemainingMs] = useState(durationMs)
   const [submittedKey, setSubmittedKey] = useState('')
 
@@ -46,6 +47,7 @@ export default function NopeBar({
   useEffect(() => {
     if (!win) {
       anchorRef.current = { key: '', startLocal: 0, initialMs: 0 }
+      lastSentRef.current = { key: '', ts: 0 }
       setRemainingMs(0)
       setSubmittedKey('')
       return undefined
@@ -83,9 +85,19 @@ export default function NopeBar({
 
   function handleNope() {
     if (!connected || !canAct || responded || !hasNope) return
+    const now = Date.now()
+    if (lastSentRef.current.key === windowKey && now - lastSentRef.current.ts < 300) return
+    lastSentRef.current = { key: windowKey, ts: now }
     // Nếu đang bị mù, không khoá nút lạc quan trước khi server xác nhận thực sự có thẻ Nope
     if (!isBlind) setSubmittedKey(windowKey)
     send({ action: 'nope' })
+  }
+
+  function handleNopePointerDown(e) {
+    if (e.pointerType !== 'touch') return
+    if (!connected || !canAct || responded || !hasNope) return
+    e.preventDefault()
+    handleNope()
   }
 
   function handlePass() {
@@ -147,17 +159,21 @@ export default function NopeBar({
         <div className="nope-actions">
           <button
             type="button"
-            className="danger"
+            className="danger nope-btn-primary"
             disabled={!connected || !hasNope || responded}
             title={!connected ? 'Đang mất kết nối' : responded ? 'Bạn đã phản hồi' : hasNope ? 'Phím tắt: N' : 'Bạn không có thẻ Nope'}
+            onPointerDown={handleNopePointerDown}
             onClick={handleNope}
           >
-            {isCancelled
-              ? <><RealIcon name="nope" size={16} /> Yup! (Nope)</>
-              : <><RealIcon name="nope" size={16} /> Nope!</>} <kbd>N</kbd>
+            {!hasNope && !isBlind
+              ? 'Không có Nope'
+              : isCancelled
+                ? <><RealIcon name="nope" size={16} /> Yup! (Nope)</>
+                : <><RealIcon name="nope" size={16} /> Nope!</>} <kbd>N</kbd>
           </button>
           <button
             type="button"
+            className="nope-btn-pass"
             disabled={!connected || responded}
             title={responded ? 'Bạn đã phản hồi' : 'Phím tắt: P'}
             onClick={handlePass}

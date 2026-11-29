@@ -151,12 +151,17 @@ class Game:
         if p.marked_id == card.id:
             p.marked_id = None
         # Streaking Kitten rời tay (trộm/combo/favor/potluck/...): EK trên tay nổ (chỉ khi còn sống)
-        if card.type == "streakingkitten" and self.phase == "playing" and p.alive:
+        if (
+            card.type == "streakingkitten"
+            and self.phase == "playing"
+            and p.alive
+            and not p.has_type("streakingkitten")
+        ):
             carried = next((c for c in p.hand if c.type == "explodingkitten"), None)
             if carried is not None:
                 self._leave_hand(p, carried)
                 self._say(f"💥 {p.name} mất Streaking Kitten — Exploding Kitten trên tay nổ!")
-                self._handle_bomb(p, carried, remaining=1, end_after=False)
+                self._handle_bomb(p, carried, remaining=1, end_after=False, allow_streaking=False)
 
     def _peek_for(
         self,
@@ -333,9 +338,21 @@ class Game:
             return "Defuse"
         return None
 
+    @staticmethod
+    def _can_streaking_hold(p: Player, bomb: Card) -> bool:
+        """Streaking Kitten chỉ cho giữ tối đa 1 Exploding Kitten trên tay (không giữ Imploding Kitten)."""
+        return (
+            bomb.type == "explodingkitten"
+            and p.has_type("streakingkitten")
+            and sum(1 for c in p.hand if c.type in BOMBS) == 0
+        )
+
     def _receive_bomb(self, p: Player, bomb: Card, start: int = 0) -> None:
         label = CARD_META[bomb.type]["name"]
         if p.blind and start == 0:
+            if self._can_streaking_hold(p, bomb):
+                self._streaking_keep_received(p, bomb)
+                return
             if p.standby_defuse:
                 used = self._consume_defuse(p)
                 p.blind = False
@@ -347,17 +364,17 @@ class Game:
                     lambda r, pl=p, b=bomb: self._finish_receive_insert(pl, b, r),
                 )
                 return
-            if (bomb.type == "explodingkitten"
-                    and p.has_type("streakingkitten")
-                    and not p.has_type("explodingkitten")):
-                self._streaking_keep_received(p, bomb)
-                return
             self._say(f"💥 {p.name} (bị mù) nhận phải {label} — phải đánh bừa bài trên tay để tìm Defuse!")
             self._ask_blind_bomb_pick(p, [bomb], remaining=0, end_after=False)
             return
         for i in range(start, len(RESCUE_ORDER)):
             t = RESCUE_ORDER[i]
-            has_rescue = self._has_defuse(p) if t == "defuse" else p.has_type(t)
+            if t == "streakingkitten":
+                has_rescue = self._can_streaking_hold(p, bomb)
+            elif t == "defuse":
+                has_rescue = self._has_defuse(p)
+            else:
+                has_rescue = p.has_type(t)
             if not has_rescue:
                 continue
             if t == "defuse":
@@ -373,7 +390,10 @@ class Game:
             if t == "streakingkitten":
                 self._ask(
                     "yes_no", p.name,
-                    {"question": f"Giữ {label} trên tay (bỏ Streaking Kitten)?"},
+                    {
+                        "question": f"Dùng Streaking Kitten giữ {label} trên tay (không tốn Defuse)?",
+                        "card": bomb.to_dict(),
+                    },
                     lambda r, b=bomb, pl=p, j=i + 1: (
                         self._streaking_keep_received(pl, b) if r.get("value")
                         else self._receive_bomb(pl, b, start=j)
@@ -404,6 +424,10 @@ class Game:
 
     def _streaking_keep_received(self, p: Player, bomb: Card) -> None:
         # streaking.txt: giữ bom MIỄN LÀ streaking còn trên tay — KHÔNG bỏ streaking
+        if not self._can_streaking_hold(p, bomb):
+            defuse_idx = RESCUE_ORDER.index("defuse") if "defuse" in RESCUE_ORDER else 0
+            self._receive_bomb(p, bomb, start=defuse_idx)
+            return
         p.hand.append(bomb)
         self._emit_fx("defuse", actor=p.name, card_type="streakingkitten")
         self._say(f"{p.name} GIỮ {CARD_META[bomb.type]['name']} nhận được nhờ Streaking Kitten!")
@@ -793,8 +817,16 @@ class Game:
             return  # Room mở timer 5s rồi gọi resolve_nope()
         effect()
 
+    @staticmethod
+    def _combo_five_key(card: Card) -> tuple:
+        if card.type == "cat":
+            return ("cat", card.variant)
+        if card.type == "curseofthecatbutt":
+            return ("curseofthecatbutt", card.variant)
+        return (card.type, None)
+
     def play_combo(self, name: str, combo: str, card_ids: list) -> None:
-        """Combo: pair (2 lá cùng tên) hoặc three (3 lá cùng tên) — feralcat là wildcard."""
+        """Combo: pair (2 lá), three (3 lá), hoặc five (5 lá khác nhau) — feralcat là wildcard."""
         self._clear_transient(actor=name)
         self._require(self.phase == "playing", "Ván chưa/không diễn ra")
         self._require(self.pending is None, "Đang chờ quyết định")
@@ -802,8 +834,8 @@ class Game:
         p = self._get(name)
         self._require(p.alive and self._is_current(p), "Chưa tới lượt bạn")
         self._require(not p.blind, "Bị mù không đánh combo được")
-        self._require(combo in ("pair", "three"), "Combo không hợp lệ")
-        need = 2 if combo == "pair" else 3
+        self._require(combo in ("pair", "three", "five"), "Combo không hợp lệ")
+        need = {"pair": 2, "three": 3, "five": 5}[combo]
         self._require(len(card_ids) == need, f"Cần chọn đúng {need} lá")
         self._require(len(set(card_ids)) == need, "Không thể chọn trùng một lá bài")
         cards = []
@@ -811,46 +843,89 @@ class Game:
             card = p.find(cid)
             self._require(card is not None, f"Không có thẻ {cid}")
             cards.append(card)
-        core_cards = [c for c in cards if c.type not in ("feralcat", "clone")]
-        core_types = [c.type for c in core_cards]
-        if core_types:
-            self._require(len(set(core_types)) == 1, "Các lá không cùng loại")
-            if core_types[0] == "cat":
-                self._require(
-                    len({c.variant for c in core_cards}) == 1,
-                    "Các lá Mèo (Cat) phải cùng loại mèo (cùng hình) mới ghép combo được",
+
+        if combo == "five":
+            self._require(
+                not any(c.type in BOMBS for c in cards),
+                "Không thể dùng lá bom trong combo 5 lá",
+            )
+            non_wild = [c for c in cards if c.type != "feralcat"]
+            keys = [self._combo_five_key(c) for c in non_wild]
+            self._require(
+                len(set(keys)) == len(keys),
+                "Combo 5 lá cần 5 lá khác nhau (không trùng loại hoặc trùng hình mèo)",
+            )
+            self._require(
+                any(c.type not in BOMBS for c in self.grave),
+                "Chồng bài bỏ chưa có lá hợp lệ để nhặt",
+            )
+            for c in cards:
+                self._leave_hand(p, c)
+                self._to_grave(c)
+            played_ids = {c.id for c in cards}
+            self._say(f"{name} đánh combo 5 lá khác nhau!")
+
+            def effect_five():
+                eligible = [
+                    c for c in reversed(self.grave)
+                    if c.id not in played_ids and c.type not in BOMBS
+                ]
+                if not eligible:
+                    self._say("Chồng bài bỏ không còn lá hợp lệ để nhặt.")
+                    return
+                self._emit_fx("card_fx", actor=p.name, card_type="combo_five", source="cat", count=5)
+                self._ask(
+                    "pick_card",
+                    p.name,
+                    {
+                        "source": "discard_pile",
+                        "reason": "combo_five",
+                        "cards": [c.to_dict() for c in eligible],
+                    },
+                    lambda r, pl=p, excl=played_ids: self._five_take(pl, r["card_id"], excl),
                 )
-            # Feral Cat / Clone chỉ thay thế lá Cat, không dùng cho Shuffle/Attack/...
-            if any(c.type in ("feralcat", "clone") for c in cards):
-                self._require(core_types[0] == "cat", "Feral Cat/Clone chỉ thay thế lá Cat")
-        named = core_types[0] if core_types else "feralcat"
-
-        for c in cards:
-            self._leave_hand(p, c)
-            self._to_grave(c)
-        self._say(f"{name} đánh bộ {'đôi' if combo == 'pair' else 'ba'} {CARD_META[named]['name']}!")
-
-        if combo == "pair":
-            def effect_pair():
-                cands = [o.name for o in self.alive()
-                         if o.name != p.name and (o.hand or (o.name == self.tower_wearer and self.stash))]
-                if not cands:
-                    self._say("Không có ai để ăn trộm.")
-                    return
-                self._emit_fx("card_fx", actor=p.name, card_type="combo_pair", source=named, count=2)
-                self._ask("pick_player", p.name, {"candidates": cands, "reason": "steal"},
-                          lambda r, pl=p: self._steal_pick(pl, r["player"]))
-            effect = effect_pair
+            effect = effect_five
         else:
-            def effect_three():
-                cands = [o.name for o in self.alive()
-                         if o.name != p.name and (o.hand or (o.name == self.tower_wearer and self.stash))]
-                if not cands:
-                    return
-                self._emit_fx("card_fx", actor=p.name, card_type="combo_three", source=named, count=3)
-                self._ask("pick_player", p.name, {"candidates": cands, "reason": "call_card"},
-                          lambda r, pl=p: self._three_call(pl, r["player"]))
-            effect = effect_three
+            core_cards = [c for c in cards if c.type not in ("feralcat", "clone")]
+            core_types = [c.type for c in core_cards]
+            if core_types:
+                self._require(len(set(core_types)) == 1, "Các lá không cùng loại")
+                if core_types[0] == "cat":
+                    self._require(
+                        len({c.variant for c in core_cards}) == 1,
+                        "Các lá Mèo (Cat) phải cùng loại mèo (cùng hình) mới ghép combo được",
+                    )
+                # Feral Cat / Clone chỉ thay thế lá Cat, không dùng cho Shuffle/Attack/...
+                if any(c.type in ("feralcat", "clone") for c in cards):
+                    self._require(core_types[0] == "cat", "Feral Cat/Clone chỉ thay thế lá Cat")
+            named = core_types[0] if core_types else "feralcat"
+
+            for c in cards:
+                self._leave_hand(p, c)
+                self._to_grave(c)
+            self._say(f"{name} đánh bộ {'đôi' if combo == 'pair' else 'ba'} {CARD_META[named]['name']}!")
+
+            if combo == "pair":
+                def effect_pair():
+                    cands = [o.name for o in self.alive()
+                             if o.name != p.name and (o.hand or (o.name == self.tower_wearer and self.stash))]
+                    if not cands:
+                        self._say("Không có ai để ăn trộm.")
+                        return
+                    self._emit_fx("card_fx", actor=p.name, card_type="combo_pair", source=named, count=2)
+                    self._ask("pick_player", p.name, {"candidates": cands, "reason": "steal"},
+                              lambda r, pl=p: self._steal_pick(pl, r["player"]))
+                effect = effect_pair
+            else:
+                def effect_three():
+                    cands = [o.name for o in self.alive()
+                             if o.name != p.name and (o.hand or (o.name == self.tower_wearer and self.stash))]
+                    if not cands:
+                        return
+                    self._emit_fx("card_fx", actor=p.name, card_type="combo_three", source=named, count=3)
+                    self._ask("pick_player", p.name, {"candidates": cands, "reason": "call_card"},
+                              lambda r, pl=p: self._three_call(pl, r["player"]))
+                effect = effect_three
 
         if len([a for a in self.alive() if a.name != name]) > 0:
             self.nope = {
@@ -863,6 +938,17 @@ class Game:
             }
             return
         effect()
+
+    def _five_take(self, p: Player, card_id: str, exclude_ids: set[str]) -> None:
+        card = next(
+            (c for c in self.grave if c.id == card_id and c.id not in exclude_ids and c.type not in BOMBS),
+            None,
+        )
+        self._require(card is not None, "Thẻ không có trong chồng bài bỏ")
+        self.grave.remove(card)
+        self._emit_fx("transfer", actor="Discard Pile", target=p.name, card_type="combo_five")
+        self._receive_card(p, card)
+        self._say(f"{p.name} dùng combo 5 lá nhặt {card_display_name(card)} từ chồng bài bỏ!")
 
     def _take_tower_card(self, taker: Player, wearer: Player) -> None:
         card = random.choice(self.stash)
@@ -1049,6 +1135,18 @@ class Game:
                 if isinstance(position, bool) or not isinstance(position, int):
                     raise GameError("Vị trí không hợp lệ")
                 self._require(0 <= position < len(victim.hand), "Vị trí không hợp lệ")
+            elif source == "discard_pile":
+                card_id = payload.get("card_id")
+                allowed_ids = {
+                    c.get("id") for c in (data.get("cards") or [])
+                    if isinstance(c, dict) and isinstance(c.get("id"), str)
+                }
+                self._require(
+                    isinstance(card_id, str)
+                    and card_id in allowed_ids
+                    and any(c.id == card_id and c.type not in BOMBS for c in self.grave),
+                    "Thẻ không có trong chồng bài bỏ",
+                )
             elif source == "own_hand":
                 owner = self._get(pending.get("owner", ""))
                 reason = data.get("reason")
@@ -1190,6 +1288,18 @@ class Game:
                         resolved_any = True
                         break
                     payload = {"position": random.randrange(cnt)}
+                elif source == "discard_pile":
+                    cards_pool = [
+                        c["id"] for c in (data.get("cards") or [])
+                        if isinstance(c, dict) and isinstance(c.get("id"), str)
+                        and any(g.id == c["id"] and g.type not in BOMBS for g in self.grave)
+                    ]
+                    if not cards_pool:
+                        self.pending = None
+                        self._cont = None
+                        resolved_any = True
+                        break
+                    payload = {"card_id": random.choice(cards_pool)}
             elif kind == "pick_player":
                 cands = list(data.get("candidates") or [])
                 if not cands:
@@ -1421,6 +1531,11 @@ class Game:
             self._after_one_draw(p, remaining, end_after)
             return
         if p.blind and start == 0:
+            # Streaking Kitten trên tay bảo vệ thụ động cho lá Exploding Kitten đầu tiên
+            if allow_streaking and self._can_streaking_hold(p, bomb):
+                p.blind = False
+                self._streaking_keep(p, bomb, remaining, end_after)
+                return
             # Defuse dự phòng (Godcat đặt công khai trên bàn) vẫn dùng được ngay
             if p.standby_defuse:
                 used = self._consume_defuse(p)
@@ -1429,20 +1544,17 @@ class Game:
                 self._say(f"{p.name} dùng {used} cho {label} và hết mù!")
                 self._ask_pick_insert(p, bomb, "defuse", remaining, end_after)
                 return
-            # Streaking Kitten trên tay bảo vệ thụ động cho lá Exploding Kitten đầu tiên
-            if (allow_streaking
-                    and bomb.type == "explodingkitten"
-                    and p.has_type("streakingkitten")
-                    and not p.has_type("explodingkitten")):
-                p.blind = False
-                self._streaking_keep(p, bomb, remaining, end_after)
-                return
             self._say(f"💥 {p.name} (bị mù) bốc phải {label} — phải chọn bừa lá úp trên tay để tìm Defuse!")
             self._ask_blind_bomb_pick(p, [bomb], remaining, end_after)
             return
         for i in range(start, len(RESCUE_ORDER)):
             t = RESCUE_ORDER[i]
-            has_rescue = self._has_defuse(p) if t == "defuse" else p.has_type(t)
+            if t == "streakingkitten":
+                has_rescue = allow_streaking and self._can_streaking_hold(p, bomb)
+            elif t == "defuse":
+                has_rescue = self._has_defuse(p)
+            else:
+                has_rescue = p.has_type(t)
             if not has_rescue:
                 continue
             if t == "defuse":
@@ -1460,7 +1572,10 @@ class Game:
             if t == "streakingkitten":
                 self._ask(
                     "yes_no", p.name,
-                    {"question": f"Giữ {label} trên tay (bỏ Streaking Kitten)?"},
+                    {
+                        "question": f"Dùng Streaking Kitten giữ {label} trên tay (không tốn Defuse)?",
+                        "card": bomb.to_dict(),
+                    },
                     lambda r, b=bomb, pl=p, rem=remaining, ea=end_after, j=i + 1: (
                         self._streaking_keep(pl, b, rem, ea) if r.get("value")
                         else self._handle_bomb(pl, b, rem, ea, start=j)
@@ -1542,13 +1657,14 @@ class Game:
         p.hand.remove(chosen)
         if p.marked_id == chosen.id:
             p.marked_id = None
-        if chosen.type == "streakingkitten":
-            carried = next((c for c in p.hand if c.type == "explodingkitten"), None)
-            if carried is not None:
-                p.hand.remove(carried)
-                if p.marked_id == carried.id:
-                    p.marked_id = None
-                next_bombs.append(carried)
+        if chosen.type == "streakingkitten" and not p.has_type("streakingkitten"):
+            carried = [c for c in p.hand if c.type == "explodingkitten"]
+            if carried:
+                for c in carried:
+                    p.hand.remove(c)
+                    if p.marked_id == c.id:
+                        p.marked_id = None
+                    next_bombs.append(c)
                 self._say(f"💥 {p.name} (bị mù) bỏ trúng Streaking Kitten — Exploding Kitten trên tay cũng phát nổ!")
 
         label = CARD_META[bomb.type]["name"]
@@ -1655,6 +1771,9 @@ class Game:
 
     def _streaking_keep(self, p: Player, bomb: Card, remaining: int, end_after: bool) -> None:
         # streaking.txt: giữ bom MIỄN LÀ streaking còn trên tay — KHÔNG bỏ streaking
+        if not self._can_streaking_hold(p, bomb):
+            self._handle_bomb(p, bomb, remaining, end_after, allow_streaking=False)
+            return
         p.hand.append(bomb)
         self._emit_fx("defuse", actor=p.name, card_type="streakingkitten")
         self._say(f"{p.name} GIỮ {CARD_META[bomb.type]['name']} trên tay nhờ Streaking Kitten!")
@@ -2233,10 +2352,34 @@ class Game:
         givers = [o.name for o in self.alive() if o.name != actor.name and o.hand]
         target = self._get(dead_name)
 
+        def _process_excess_bombs(tg: Player, bombs: list[Card]) -> None:
+            if not bombs or not tg.alive or self.phase != "playing":
+                return
+            head, rest = bombs[0], bombs[1:]
+            self._receive_bomb(tg, head)
+            if rest and tg.alive and self.phase == "playing":
+                self._after_quiesce(lambda t=tg, r=rest: _process_excess_bombs(t, r))
+
         def finish() -> None:
             target.alive = True
             self._emit_fx("card_fx", actor=actor.name, target=dead_name, card_type="feedthedead")
             self._say(f"👻 {dead_name} hồi sinh với {len(target.hand)} thẻ được tặng!")
+            has_sk = target.has_type("streakingkitten")
+            kept_one_ek = False
+            excess_bombs: list[Card] = []
+            remaining_hand: list[Card] = []
+            for c in target.hand:
+                if c.type in BOMBS:
+                    if has_sk and c.type == "explodingkitten" and not kept_one_ek:
+                        kept_one_ek = True
+                        remaining_hand.append(c)
+                    else:
+                        excess_bombs.append(c)
+                else:
+                    remaining_hand.append(c)
+            if excess_bombs:
+                target.hand = remaining_hand
+                _process_excess_bombs(target, excess_bombs)
 
         if not givers:
             finish()

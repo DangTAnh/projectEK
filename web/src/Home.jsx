@@ -5,7 +5,10 @@ import CatAvatar from './components/CatAvatar.jsx'
 import CatCustomizerModal from './components/CatCustomizerModal.jsx'
 import UserSettingsModal from './components/UserSettingsModal.jsx'
 import { loadSavedAvatar, saveAvatar } from './utils/catAvatar.js'
+import { warmUpBgm } from './utils/bgm.js'
 import './Home.css'
+
+const MAX_NAME_LENGTH = 32
 
 const HERO_CARDS = [
   { type: 'seethefuture3x', label: 'See the Future', rot: '-16deg', y: '10px', z: 1, outer: true },
@@ -16,8 +19,8 @@ const HERO_CARDS = [
 ]
 
 export default function Home() {
-  const [name, setName] = useState(() => store.get('ek_name'))
-  const [avatar, setAvatar] = useState(() => loadSavedAvatar(store.get('ek_name')))
+  const [name, setName] = useState(() => store.get('ek_name').slice(0, MAX_NAME_LENGTH))
+  const [avatar, setAvatar] = useState(() => loadSavedAvatar(store.get('ek_name').slice(0, MAX_NAME_LENGTH)))
   const [catOpen, setCatOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
   const [roomCode, setRoomCode] = useState('')
@@ -27,6 +30,16 @@ export default function Home() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [debugEnabled, setDebugEnabled] = useState(false)
+
+  useEffect(() => {
+    const unlock = () => warmUpBgm()
+    window.addEventListener('pointerdown', unlock, { once: true, passive: true })
+    window.addEventListener('keydown', unlock, { once: true, passive: true })
+    return () => {
+      window.removeEventListener('pointerdown', unlock)
+      window.removeEventListener('keydown', unlock)
+    }
+  }, [])
 
   useEffect(() => {
     let mounted = true
@@ -53,6 +66,10 @@ export default function Home() {
     const clean = name.trim()
     if (!clean) {
       setError('Vui lòng nhập tên của bạn trước!')
+      return ''
+    }
+    if (clean.length > MAX_NAME_LENGTH) {
+      setError(`Tên người chơi tối đa ${MAX_NAME_LENGTH} ký tự!`)
       return ''
     }
     store.set('ek_name', clean)
@@ -197,7 +214,7 @@ export default function Home() {
                   if (error) setError('')
                 }}
                 onKeyDown={(e) => { if (e.key === 'Enter' && !busy) onCreate() }}
-                maxLength={64}
+                maxLength={MAX_NAME_LENGTH}
                 autoFocus
               />
             </div>

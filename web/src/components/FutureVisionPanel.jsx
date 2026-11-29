@@ -1,7 +1,13 @@
-import React from 'react'
+import React, { useEffect, useRef, useState } from 'react'
 import CardView from './CardView.jsx'
 import { getCardName } from '../utils/cardCatalog.js'
 import './FutureVisionPanel.css'
+
+const isCompactViewport = () => (
+  typeof window !== 'undefined'
+  && typeof window.matchMedia === 'function'
+  && window.matchMedia('(max-width: 600px)').matches
+)
 
 const isBombType = (t) => (
   t === 'explodingkitten' || t === 'implodingkitten' || t === 'devilcat'
@@ -197,14 +203,72 @@ export const RevealedFutureStrip = React.memo(function RevealedFutureStrip({
   catalog,
   onInspectCard,
 }) {
+  const [open, setOpen] = useState(() => !isCompactViewport())
+  const hadCardsRef = useRef(Boolean(cards?.length))
+
+  useEffect(() => {
+    const hasCards = Boolean(cards?.length)
+    if (!hasCards) {
+      setOpen(!isCompactViewport())
+    } else if (!hadCardsRef.current) {
+      setOpen(!isCompactViewport())
+    }
+    hadCardsRef.current = hasCards
+  }, [cards?.length])
+
   if (!cards?.length) return null
 
+  const bombCount = cards.reduce((acc, c) => acc + (isBombType(c?.type) ? 1 : 0), 0)
+  const bombFirst = isBombType(cards[0]?.type)
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        className={`fv-strip-pill ${bombCount > 0 ? 'has-bomb' : ''}`}
+        onClick={() => setOpen(true)}
+        aria-expanded={false}
+        title="Mở xem các lá công khai trên đầu bộ bài"
+      >
+        <EyeIcon size={14} />
+        <span className="fv-strip-pill-label">PUBLIC TOP · {cards.length} lá</span>
+        {bombCount > 0 && (
+          <span className={`fv-strip-bomb-badge ${bombFirst ? 'is-critical' : ''}`}>
+            <BombDotIcon size={11} />
+            <span>{bombFirst ? `#1 BOMB ×${bombCount}` : `BOMB ×${bombCount}`}</span>
+          </span>
+        )}
+        <span className="fv-strip-pill-cta">Xem ▾</span>
+      </button>
+    )
+  }
+
   return (
-    <div className="fv-revealed-strip" role="region" aria-label="Public Top Deck Cards">
-      <span className="fv-strip-eyebrow">
-        <EyeIcon size={15} />
-        <span>PUBLIC TOP CARDS</span>
-      </span>
+    <div
+      className={`fv-revealed-strip ${bombCount > 0 ? 'has-bomb' : ''}`}
+      role="region"
+      aria-label="Public Top Deck Cards"
+    >
+      <div className="fv-strip-header">
+        <span className="fv-strip-eyebrow">
+          <EyeIcon size={13} />
+          <span>PUBLIC TOP · {cards.length}</span>
+          {bombCount > 0 && (
+            <span className={`fv-strip-bomb-badge ${bombFirst ? 'is-critical' : ''}`}>
+              <BombDotIcon size={11} />
+              <span>{bombFirst ? `#1 BOMB ×${bombCount}` : `BOMB ×${bombCount}`}</span>
+            </span>
+          )}
+        </span>
+        <button
+          type="button"
+          className="fv-strip-toggle-btn"
+          onClick={() => setOpen(false)}
+          aria-expanded={true}
+        >
+          Thu gọn ▴
+        </button>
+      </div>
 
       <div className="fv-strip-row">
         {cards.map((c, i) => {

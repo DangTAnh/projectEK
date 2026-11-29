@@ -1,4 +1,5 @@
 // voice.js: low-latency, non-overlapping voice-over playback (Web Audio API + HTMLAudio fallback)
+import { setBgmDucked } from './bgm.js'
 import { getEffectiveVoiceVolume, subscribeUserSettings } from './userSettings.js'
 import { VOICE_ASSET_VERSION, VOICE_FILES, voiceCueForCard } from './voiceManifest.js'
 
@@ -121,6 +122,7 @@ function stopActivePlayback() {
   activePriority = 0
   activeStartedAt = 0
   isLoadingActive = false
+  setBgmDucked(false)
 }
 
 export function stopVoice() {
@@ -212,9 +214,11 @@ function playWebAudioBuffer(ac, buffer, baseVolume, token) {
         activeCue = ''
         activePriority = 0
         activeStartedAt = 0
+        setBgmDucked(false)
       }
       try { gain.disconnect() } catch { /* ignore */ }
     }
+    setBgmDucked(true)
     src.start(0)
   } catch {
     if (token === playToken) {
@@ -244,10 +248,12 @@ function playHtmlAudioFallback(url, baseVolume, token) {
         activeCue = ''
         activePriority = 0
         activeStartedAt = 0
+        setBgmDucked(false)
       }
     }
     audio.onended = clearIfCurrent
     audio.onerror = clearIfCurrent
+    setBgmDucked(true)
     const p = audio.play()
     if (p && typeof p.catch === 'function') {
       p.catch(clearIfCurrent)

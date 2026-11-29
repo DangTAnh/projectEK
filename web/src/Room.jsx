@@ -36,6 +36,7 @@ import {
 } from './utils/cardCatalog.js'
 import { isMuted, playSfx, setMuted, warmUpSfx } from './utils/sfx.js'
 import { playCardVoice, playVoice, preloadVoices, stopVoice, warmUpVoice } from './utils/voice.js'
+import { warmUpBgm } from './utils/bgm.js'
 import { getUserSettings, subscribeUserSettings } from './utils/userSettings.js'
 
 const TERMINAL_CLOSE_CODES = new Set([4001, 4401, 4403, 4404])
@@ -214,6 +215,7 @@ export default function Room({ code }) {
   const [userPrefs, setUserPrefs] = useState(() => getUserSettings())
   const [userSettingsOpen, setUserSettingsOpen] = useState(false)
   const [logCollapsed, setLogCollapsed] = useState(() => !getUserSettings().showPlayLog)
+  const [seenChatId, setSeenChatId] = useState(0)
   const [catModalOpen, setCatModalOpen] = useState(false)
   const [myAvatar, setMyAvatar] = useState(() => loadSavedAvatar(
     (new URLSearchParams(location.search).get('name') || store.get('ek_name')).trim(),
@@ -312,6 +314,21 @@ export default function Room({ code }) {
     hasViewRef.current = !!view
   }, [view])
 
+  const isLogPanelOpen = viewportW <= 900 ? mobileLogOpen : !logCollapsed
+  useEffect(() => {
+    const msgs = view?.chat
+    if (!isLogPanelOpen || !Array.isArray(msgs) || msgs.length === 0) return
+    const latestId = msgs.reduce((mx, m) => Math.max(mx, Number(m?.id ?? 0)), 0)
+    if (latestId > seenChatId) setSeenChatId(latestId)
+  }, [isLogPanelOpen, view?.chat, seenChatId])
+
+  const unreadChatCount = useMemo(() => {
+    if (isLogPanelOpen) return 0
+    const msgs = view?.chat
+    if (!Array.isArray(msgs) || msgs.length === 0) return 0
+    return msgs.filter((m) => Number(m?.id ?? 0) > seenChatId && m?.sender !== name).length
+  }, [isLogPanelOpen, view?.chat, seenChatId, name])
+
   useEffect(() => {
     const onResize = () => setViewportW(window.innerWidth)
     window.addEventListener('resize', onResize)
@@ -323,6 +340,7 @@ export default function Room({ code }) {
     const unlock = () => {
       warmUpSfx()
       warmUpVoice()
+      warmUpBgm()
     }
     window.addEventListener('pointerdown', unlock, { once: true, passive: true })
     window.addEventListener('keydown', unlock, { once: true, passive: true })
@@ -621,8 +639,19 @@ export default function Room({ code }) {
               playVoice(nwStacked % 2 === 1 ? 'nope' : 'yup', { priority: 2 })
               voicePlayedThisFrame = true
             } else if (nw && nwOpenKey !== prevNopeOpenKeyRef.current && nwStacked === 0 && nw.card) {
-              const isComboPlay = /đánh bộ (?:đôi|ba)\b/.test(newLines.join('\n'))
-              if (!isComboPlay) {
+              const recentLogText = newLines.join('\n')
+              const comboCue = /đánh bộ đôi\b/.test(recentLogText)
+                ? 'combo_pair'
+                : /đánh combo 5 lá\b/.test(recentLogText)
+                  ? 'combo_five'
+                  : null
+              const isCombo3Play = /đánh bộ ba\b/.test(recentLogText)
+              if (comboCue) {
+                if (playVoice(comboCue, { priority: 2 })) {
+                  voicedCardRef.current = { cardId: nw.card.id, cardType: comboCue }
+                  voicePlayedThisFrame = true
+                }
+              } else if (!isCombo3Play) {
                 const prio = EPIC_CARD_TYPES.has(nw.card.type) ? 2 : 1
                 if (playCardVoice(nw.card.type, nw.card.variant, { priority: prio })) {
                   voicedCardRef.current = { cardId: nw.card.id, cardType: nw.card.type }
@@ -719,6 +748,12 @@ export default function Room({ code }) {
                     fxVoiceCandidate = { cue: 'implodingkitten', priority: 2 }
                   } else if (ev.card_type === 'zombiekitten') {
                     // Đã phát voice lúc giải bom bằng Zombie Kitten (kind === 'defuse')
+                  } else if (ev.card_type === 'combo_pair' || ev.card_type === 'combo_five') {
+                    if (voicedCardRef.current?.cardType === ev.card_type) {
+                      voicedCardRef.current = null
+                    } else {
+                      fxVoiceCandidate = { cue: ev.card_type, priority: 2 }
+                    }
                   } else if (voicedCardRef.current && voicedCardRef.current.cardType === ev.card_type) {
                     voicedCardRef.current = null
                   } else {
@@ -1397,6 +1432,10 @@ export default function Room({ code }) {
               setNameJoinErr('Vui lòng nhập tên của bạn.')
               return
             }
+            if (v.length > 32) {
+              setNameJoinErr('Tên người chơi tối đa 32 ký tự.')
+              return
+            }
             setNameJoinErr('')
             setError('')
             setConnError('')
@@ -1411,7 +1450,7 @@ export default function Room({ code }) {
             value={nameDraft}
             onChange={(e) => { setNameDraft(e.target.value); if (nameJoinErr) setNameJoinErr('') }}
             placeholder="Tên của bạn"
-            maxLength={64}
+            maxLength={32}
             autoFocus
           />
           <div className="room-join-actions">
@@ -1441,7 +1480,7 @@ export default function Room({ code }) {
           <button
             type="button"
             onClick={() => {
-              setNameDraft(name)
+              setNameDraft(name.slice(0, 32))
               setError('')
               setConnError('')
               setNameJoinErr('')
@@ -1708,6 +1747,9 @@ export default function Room({ code }) {
                 onClick={() => setLogCollapsed((c) => !c)}
               >
                 <UiSvg name="log" size={16} />
+                {logCollapsed && unreadChatCount > 0 && (
+                  <span className="log-unread-badge">{unreadChatCount > 9 ? '9+' : unreadChatCount}</span>
+                )}
               </button>
               <button
                 type="button"
@@ -1717,6 +1759,9 @@ export default function Room({ code }) {
                 onClick={() => setMobileLogOpen((o) => !o)}
               >
                 <UiSvg name="log" size={16} />
+                {!mobileLogOpen && unreadChatCount > 0 && (
+                  <span className="log-unread-badge">{unreadChatCount > 9 ? '9+' : unreadChatCount}</span>
+                )}
               </button>
             </>
           )}
@@ -2053,6 +2098,10 @@ export default function Room({ code }) {
           <ActionLog
             logEntries={view.log_entries}
             legacyLog={view.log}
+            chatMessages={view.chat || []}
+            myName={name}
+            connected={connected}
+            onSendChat={(text) => send({ action: 'chat', text })}
             playerNames={playerNames}
             catalog={catalog}
             mobileOpen={mobileLogOpen}
@@ -2136,8 +2185,8 @@ export default function Room({ code }) {
                 ? `Đánh ${getCardName(catalog, selectedCardList[0].type, selectedCardList[0].variant)}`
                 : comboCheck.valid
                   ? `Đánh combo ${selectedCardList.length} lá`
-                  : selectedCardList.length > 3
-                    ? 'Tối đa 3 lá'
+                  : selectedCardList.length > 5
+                    ? 'Tối đa 5 lá'
                     : 'Combo chưa hợp lệ'}
             </button>
             <button type="button" onClick={() => setSelected([])}>Bỏ chọn</button>

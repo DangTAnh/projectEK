@@ -1004,6 +1004,11 @@
 .ac-combo-fan.is-count-3 .cc1 { animation: ac-triple-1 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
 .ac-combo-fan.is-count-3 .cc2 { animation: ac-triple-2 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
 .ac-combo-fan.is-count-3 .cc3 { animation: ac-triple-3 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
+.ac-combo-fan.is-count-5 .cc1 { animation: ac-five-1 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
+.ac-combo-fan.is-count-5 .cc2 { animation: ac-five-2 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
+.ac-combo-fan.is-count-5 .cc3 { animation: ac-five-3 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
+.ac-combo-fan.is-count-5 .cc4 { animation: ac-five-4 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
+.ac-combo-fan.is-count-5 .cc5 { animation: ac-five-5 var(--ac-dur) cubic-bezier(0.2, 0.92, 0.28, 1) forwards; }
 
 @keyframes ac-pair-1 {
   0% { opacity: 0; transform: translate3d(-96px, 44px, 0) rotate(-24deg) scale(1.25); }
@@ -1038,6 +1043,41 @@
   30% { opacity: 1; transform: translate3d(66px, 6px, 0) rotate(16deg) scale(0.98); }
   78% { opacity: 1; transform: translate3d(64px, 6px, 0) rotate(15deg) scale(0.98); }
   100% { opacity: 0; transform: translate3d(74px, -8px, 0) scale(0.82); }
+}
+
+@keyframes ac-five-1 {
+  0% { opacity: 0; transform: translate3d(-150px, 52px, 0) rotate(-36deg) scale(1.22); }
+  22% { opacity: 1; transform: translate3d(-108px, 16px, 0) rotate(-24deg) scale(0.92); }
+  78% { opacity: 1; transform: translate3d(-104px, 16px, 0) rotate(-22deg) scale(0.92); }
+  100% { opacity: 0; transform: translate3d(-116px, 0, 0) scale(0.8); }
+}
+
+@keyframes ac-five-2 {
+  0%, 4% { opacity: 0; transform: translate3d(-84px, 56px, 0) rotate(-20deg) scale(1.22); }
+  25% { opacity: 1; transform: translate3d(-54px, 2px, 0) rotate(-12deg) scale(0.96); }
+  78% { opacity: 1; transform: translate3d(-52px, 2px, 0) rotate(-11deg) scale(0.96); }
+  100% { opacity: 0; transform: translate3d(-60px, -10px, 0) scale(0.82); }
+}
+
+@keyframes ac-five-3 {
+  0%, 8% { opacity: 0; transform: translate3d(0, 66px, 0) scale(1.28); }
+  28% { opacity: 1; transform: translate3d(0, -10px, 0) rotate(0deg) scale(1.04); }
+  78% { opacity: 1; transform: translate3d(0, -10px, 0) rotate(0deg) scale(1.02); }
+  100% { opacity: 0; transform: translate3d(0, -24px, 0) scale(0.84); }
+}
+
+@keyframes ac-five-4 {
+  0%, 10% { opacity: 0; transform: translate3d(84px, 56px, 0) rotate(20deg) scale(1.22); }
+  30% { opacity: 1; transform: translate3d(54px, 2px, 0) rotate(12deg) scale(0.96); }
+  78% { opacity: 1; transform: translate3d(52px, 2px, 0) rotate(11deg) scale(0.96); }
+  100% { opacity: 0; transform: translate3d(60px, -10px, 0) scale(0.82); }
+}
+
+@keyframes ac-five-5 {
+  0%, 12% { opacity: 0; transform: translate3d(150px, 52px, 0) rotate(36deg) scale(1.22); }
+  32% { opacity: 1; transform: translate3d(108px, 16px, 0) rotate(24deg) scale(0.92); }
+  78% { opacity: 1; transform: translate3d(104px, 16px, 0) rotate(22deg) scale(0.92); }
+  100% { opacity: 0; transform: translate3d(116px, 0, 0) scale(0.8); }
 }
 
 .ac-family-combo .ac-hero-track {

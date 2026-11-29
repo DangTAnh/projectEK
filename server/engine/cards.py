@@ -103,7 +103,7 @@ GODCAT_BANNED = {"nope", "explodingkitten", "implodingkitten", "streakingkitten"
                  "barkingkitten", "godcat", "devilcat", "towerofpower"}
 
 # Thứ tự cứu khi rút bom
-RESCUE_ORDER = ["defuse", "streakingkitten", "zombiekitten", "godcat"]
+RESCUE_ORDER = ["streakingkitten", "defuse", "zombiekitten", "godcat"]
 
 
 def card_display_name(card_or_type: Card | str, variant: int | None = None) -> str:

@@ -41,32 +41,90 @@ function stripLeadingEmojis(line) {
   return out
 }
 
+function ChatSvg({ size = 15 }) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </svg>
+  )
+}
+
+function formatChatTime(ts) {
+  if (!Number.isFinite(ts) || ts <= 0) return ''
+  try {
+    const d = new Date(ts)
+    const hh = String(d.getHours()).padStart(2, '0')
+    const mm = String(d.getMinutes()).padStart(2, '0')
+    return `${hh}:${mm}`
+  } catch {
+    return ''
+  }
+}
+
 export default function ActionLog({
   logEntries = null,
   legacyLog = [],
+  chatMessages = [],
+  myName = '',
+  connected = true,
+  onSendChat = null,
   playerNames = [],
   catalog = {},
   mobileOpen = false,
   onCloseMobile = null,
   onHide = null,
 }) {
-  const [filter, setFilter] = useState('all') // 'all' | 'important'
+  const [filter, setFilter] = useState('all') // 'all' | 'important' | 'chat'
+  const [draft, setDraft] = useState('')
 
   const entries = useMemo(() => {
     if (Array.isArray(logEntries) && logEntries.length > 0) {
       return logEntries.map((e, i, arr) => ({
+        kind: 'log',
         key: `seq-${e.seq ?? i}`,
+        sortSeq: Number(e.seq ?? i),
+        subOrder: 0,
+        subId: i,
         text: String(e.text ?? ''),
         isLatest: i === arr.length - 1,
       }))
     }
     const list = legacyLog || []
     return list.map((text, i, arr) => ({
+      kind: 'log',
       key: `lg-${i}-${text}`,
+      sortSeq: i,
+      subOrder: 0,
+      subId: i,
       text: String(text ?? ''),
       isLatest: i === arr.length - 1,
     }))
   }, [logEntries, legacyLog])
+
+  const chatItems = useMemo(() => (
+    (Array.isArray(chatMessages) ? chatMessages : []).map((m, idx) => ({
+      kind: 'chat',
+      key: `chat-${m?.id ?? idx}`,
+      sortSeq: Number(m?.after_log_seq ?? 0),
+      subOrder: 1,
+      subId: Number(m?.id ?? idx),
+      sender: String(m?.sender ?? ''),
+      text: String(m?.text ?? ''),
+      ts: Number(m?.ts ?? 0),
+      spectator: Boolean(m?.spectator),
+      isMine: Boolean(myName && m?.sender === myName),
+    }))
+  ), [chatMessages, myName])
 
   const cardNames = useMemo(() => {
     const set = new Set()
@@ -125,15 +183,38 @@ export default function ActionLog({
   }
 
   const displayed = useMemo(() => {
-    const rev = entries.slice().reverse()
     if (filter === 'important') {
-      return rev.filter((e) => logClass(e.text) !== '')
+      return entries.slice().reverse().filter((e) => logClass(e.text) !== '')
     }
-    return rev
-  }, [entries, filter])
+    if (filter === 'chat') {
+      return chatItems.slice().reverse()
+    }
+    return [...entries, ...chatItems].sort((a, b) => (
+      (b.sortSeq - a.sortSeq)
+      || (b.subOrder - a.subOrder)
+      || (b.subId - a.subId)
+    ))
+  }, [entries, chatItems, filter])
+
+  function handleSubmitChat(e) {
+    e.preventDefault()
+    const clean = draft.trim()
+    if (!clean || !connected || !onSendChat) return
+    const ok = onSendChat(clean)
+    if (ok !== false) {
+      setDraft('')
+      if (filter === 'important') setFilter('all')
+    }
+  }
+
+  const headerCount = filter === 'chat'
+    ? chatItems.length
+    : filter === 'important'
+      ? displayed.length
+      : entries.length + chatItems.length
 
   return (
-    <aside className={`log-box ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Nhật ký ván đấu">
+    <aside className={`log-box ${mobileOpen ? 'mobile-open' : ''}`} aria-label="Nhật ký và trò chuyện">
       <div className="log-header">
         <span className="log-title">
           <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -144,7 +225,7 @@ export default function ActionLog({
             <line x1="3" y1="12" x2="3.01" y2="12" />
             <line x1="3" y1="18" x2="3.01" y2="18" />
           </svg>
-          Nhật ký <span className="log-count">{entries.length}</span>
+          Nhật ký <span className="log-count">{headerCount}</span>
         </span>
         <div className="log-summary-tools" role="tablist" aria-label="Lọc nhật ký">
           <button
@@ -164,6 +245,15 @@ export default function ActionLog({
             onClick={() => setFilter('important')}
           >
             Nổi bật
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={filter === 'chat'}
+            className={`log-filter-btn ${filter === 'chat' ? 'active' : ''}`}
+            onClick={() => setFilter('chat')}
+          >
+            Chat{chatItems.length > 0 ? ` (${chatItems.length})` : ''}
           </button>
           {mobileOpen && onCloseMobile ? (
             <button
@@ -189,6 +279,24 @@ export default function ActionLog({
       </div>
       <ul>
         {displayed.map((entry) => {
+          if (entry.kind === 'chat') {
+            const timeLabel = formatChatTime(entry.ts)
+            return (
+              <li key={entry.key} className={`log-entry log-chat ${entry.isMine ? 'mine' : ''}`.trim()}>
+                <span className="log-icon log-chat-icon" aria-hidden="true">
+                  <ChatSvg size={14} />
+                </span>
+                <div className="log-chat-content">
+                  <div className="log-chat-meta">
+                    <span className="log-chat-sender">{entry.sender}</span>
+                    {entry.spectator && <span className="log-chat-spec">Khán giả</span>}
+                    {timeLabel && <span className="log-chat-time">{timeLabel}</span>}
+                  </div>
+                  <span className="log-chat-body">{entry.text}</span>
+                </div>
+              </li>
+            )
+          }
           const cls = logClass(entry.text)
           const iconName = logIconName(entry.text)
           const rest = stripLeadingEmojis(entry.text)
@@ -203,10 +311,38 @@ export default function ActionLog({
         })}
         {displayed.length === 0 && (
           <li className="log-empty">
-            {filter === 'important' ? 'Chưa có sự kiện nổi bật.' : 'Chưa có nhật ký.'}
+            {filter === 'chat'
+              ? 'Chưa có tin nhắn nào.'
+              : filter === 'important'
+                ? 'Chưa có sự kiện nổi bật.'
+                : 'Chưa có nhật ký.'}
           </li>
         )}
       </ul>
+      {onSendChat && (
+        <form className="log-chat-form" onSubmit={handleSubmitChat}>
+          <input
+            type="text"
+            className="log-chat-input"
+            aria-label="Nhắn tin trong phòng"
+            placeholder={connected ? 'Nhắn tin với phòng…' : 'Mất kết nối…'}
+            value={draft}
+            disabled={!connected}
+            maxLength={200}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Escape') e.currentTarget.blur()
+            }}
+          />
+          <button
+            type="submit"
+            className="log-chat-send"
+            disabled={!connected || !draft.trim()}
+          >
+            Gửi
+          </button>
+        </form>
+      )}
     </aside>
   )
 }

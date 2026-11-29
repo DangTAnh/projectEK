@@ -1486,3 +1486,110 @@ def test_host_room_settings_validation_and_runtime_wiring():
         err = sws.receive_json()
         assert err["type"] == "error"
         assert err["code"] == "SPECTATORS_DISABLED"
+
+
+def test_five_combo_dispatch_through_room_handle():
+    from server.engine.cards import Card
+
+    async def flow():
+        room = Room("FIV5")
+        ws_a, ws_b = StubSocket(), StubSocket()
+        tok_a = room.register("An", ws_a)
+        tok_b = room.register("Binh", ws_b)
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
+        await room.handle("An", {"action": "start"}, ws_a, tok_a)
+        g = room.game
+        actor = g.order[g.turn_index]
+        other = "Binh" if actor == "An" else "An"
+        ws_actor, tok_actor = (ws_a, tok_a) if actor == "An" else (ws_b, tok_b)
+        ws_other, tok_other = (ws_b, tok_b) if actor == "An" else (ws_a, tok_a)
+
+        prize = Card(id="skip.0.five_prize", type="skip", variant=0)
+        g.grave.append(prize)
+        cats = [Card(id=f"cat.{v}.five_{v}", type="cat", variant=v) for v in (0, 2, 5, 7, 10)]
+        g.players[actor].hand.extend(cats)
+
+        await room.handle(
+            actor,
+            {"action": "combo", "combo": "five", "card_ids": [c.id for c in cats]},
+            ws_actor,
+            tok_actor,
+        )
+        assert g.nope is not None
+        await room.handle(other, {"action": "pass_nope"}, ws_other, tok_other)
+        if g.nope is not None:
+            g.resolve_nope()
+        assert g.pending is not None
+        assert g.pending["kind"] == "pick_card"
+        assert g.pending["data"]["source"] == "discard_pile"
+
+        await room.handle(
+            actor,
+            {"action": "respond", "payload": {"card_id": prize.id}},
+            ws_actor,
+            tok_actor,
+        )
+        assert g.pending is None
+        assert prize in g.players[actor].hand
+        room._cancel_timers()
+
+    asyncio.run(flow())
+
+
+def test_name_limit_32_characters():
+    code = MANAGER.create()
+    ok_name = "A" * 32
+    too_long = "B" * 33
+
+    with client.websocket_connect(f"/ws/{code}?name={too_long}") as bad_ws:
+        err = bad_ws.receive_json()
+        assert err["type"] == "error" and err["code"] == "INVALID_NAME"
+
+    with client.websocket_connect(f"/ws/{code}?name={ok_name}") as ok_ws:
+        state = _recv_state(ok_ws)
+        assert state["you"]["name"] == ok_name
+
+
+def test_room_chat_broadcast_spectator_validation_and_rate_limit():
+    import pytest
+    from server.engine import GameError
+
+    async def flow():
+        room = Room("CHAT")
+        ws_a, ws_b, ws_spec = StubSocket(), StubSocket(), StubSocket()
+        tok_a = room.register("An", ws_a)
+        tok_b = room.register("Binh", ws_b)
+
+        await room.handle("An", {"action": "chat", "text": "  hello\nworld  "}, ws_a, tok_a)
+        assert len(room.chat) == 1
+        entry = room.chat[0]
+        assert entry["sender"] == "An"
+        assert entry["text"] == "hello world"
+        assert entry["spectator"] is False
+        assert entry["after_log_seq"] == 0
+        assert room._view_for("Binh")["chat"][-1]["text"] == "hello world"
+
+        with pytest.raises(GameError):
+            await room.handle("An", {"action": "chat", "text": "   \n  "}, ws_a, tok_a)
+        with pytest.raises(GameError):
+            await room.handle("An", {"action": "chat", "text": "x" * 201}, ws_a, tok_a)
+
+        await room.handle("Binh", {"action": "toggle_ready"}, ws_b, tok_b)
+        await room.handle("An", {"action": "start"}, ws_a, tok_a)
+        assert room.chat[0]["after_log_seq"] == 0
+
+        tok_spec = room.register("KhanGia", ws_spec)
+        await room.handle("KhanGia", {"action": "chat", "text": "Chúc vui!"}, ws_spec, tok_spec)
+        spec_msg = room.chat[-1]
+        assert spec_msg["sender"] == "KhanGia"
+        assert spec_msg["spectator"] is True
+        assert spec_msg["after_log_seq"] == room.game.log_seq
+
+        for idx in range(4):
+            await room.handle("An", {"action": "chat", "text": f"msg {idx}"}, ws_a, tok_a)
+        with pytest.raises(GameError):
+            await room.handle("An", {"action": "chat", "text": "spam!"}, ws_a, tok_a)
+
+        room._cancel_timers()
+
+    asyncio.run(flow())
