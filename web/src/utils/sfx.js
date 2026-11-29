@@ -1,11 +1,18 @@
 // sfx.js: âm thanh tổng hợp nhẹ bằng Web Audio API (tái sử dụng cached buffer, không giật frame đầu)
-import { store } from '../api.js'
+import {
+  getEffectiveSfxVolume,
+  getUserSettings,
+  subscribeUserSettings,
+  updateUserSettings,
+} from './userSettings.js'
 
-const MUTE_KEY = 'ek_sfx_muted'
 const muteListeners = new Set()
 let ctx = null
+let masterGain = null
+let masterGainCtx = null
 let cachedNoiseBuf = null
 let cachedNoiseCtx = null
+let lastKnownMuted = getUserSettings().muted
 
 function getCtx() {
   if (typeof window === 'undefined') return null
@@ -19,6 +26,37 @@ function getCtx() {
   }
   return ctx
 }
+
+function getMasterGain(ac) {
+  if (!ac) return null
+  if (masterGain && masterGainCtx === ac) {
+    return masterGain
+  }
+  const g = ac.createGain()
+  g.gain.setValueAtTime(getEffectiveSfxVolume(), ac.currentTime)
+  g.connect(ac.destination)
+  masterGain = g
+  masterGainCtx = ac
+  return masterGain
+}
+
+function syncMasterGain(settings) {
+  if (!ctx || !masterGain || masterGainCtx !== ctx) return
+  try {
+    masterGain.gain.setValueAtTime(getEffectiveSfxVolume(settings), ctx.currentTime)
+  } catch { /* ignore audio timing errors */ }
+}
+
+subscribeUserSettings((next) => {
+  syncMasterGain(next)
+  const m = Boolean(next.muted)
+  if (m !== lastKnownMuted) {
+    lastKnownMuted = m
+    for (const fn of muteListeners) {
+      try { fn(m) } catch { /* ignore listener error */ }
+    }
+  }
+})
 
 function getNoiseBuffer(ac) {
   if (cachedNoiseBuf && cachedNoiseCtx === ac) return cachedNoiseBuf
@@ -35,16 +73,17 @@ function getNoiseBuffer(ac) {
 }
 
 export function warmUpSfx() {
-  if (isMuted()) return
+  if (getEffectiveSfxVolume() <= 0.001) return
   const ac = getCtx()
   if (!ac) return
   try {
+    getMasterGain(ac)
     getNoiseBuffer(ac)
   } catch { /* bỏ qua nếu trình duyệt chưa cho phép audio */ }
 }
 
 export function isMuted() {
-  return store.get(MUTE_KEY) === '1'
+  return Boolean(getUserSettings().muted)
 }
 
 export function onMuteChange(fn) {
@@ -54,11 +93,7 @@ export function onMuteChange(fn) {
 }
 
 export function setMuted(muted) {
-  const next = Boolean(muted)
-  store.set(MUTE_KEY, next ? '1' : '0')
-  for (const fn of muteListeners) {
-    try { fn(next) } catch { /* ignore listener error */ }
-  }
+  updateUserSettings({ muted: Boolean(muted) })
 }
 
 function tone(ac, { freq = 440, endFreq = null, type = 'sine', dur = 0.12, gain = 0.08, delay = 0 }) {
@@ -74,7 +109,7 @@ function tone(ac, { freq = 440, endFreq = null, type = 'sine', dur = 0.12, gain 
   g.gain.linearRampToValueAtTime(gain, t0 + 0.012)
   g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur)
   osc.connect(g)
-  g.connect(ac.destination)
+  g.connect(getMasterGain(ac) || ac.destination)
   osc.start(t0)
   osc.stop(t0 + dur + 0.02)
 }
@@ -120,7 +155,7 @@ function noiseBurst(
 
   src.connect(filter)
   filter.connect(g)
-  g.connect(ac.destination)
+  g.connect(getMasterGain(ac) || ac.destination)
 
   src.start(t0)
   src.stop(t0 + dur + 0.03)
@@ -161,7 +196,7 @@ function reverseNoiseSweep(
 
   src.connect(filter)
   filter.connect(g)
-  g.connect(ac.destination)
+  g.connect(getMasterGain(ac) || ac.destination)
 
   src.start(t0)
   src.stop(t0 + dur + 0.03)
@@ -171,7 +206,7 @@ function filteredTone(
   ac,
   {
     freq = 110,
-    endFreq = 92,
+    endFreq = null,
     type = 'sawtooth',
     dur = 0.9,
     gain = 0.08,
@@ -201,17 +236,22 @@ function filteredTone(
 
   osc.connect(filter)
   filter.connect(g)
-  g.connect(ac.destination)
+  g.connect(getMasterGain(ac) || ac.destination)
 
   osc.start(t0)
   osc.stop(t0 + dur + 0.03)
 }
 
 export function playSfx(kind) {
-  if (isMuted()) return
+  const settings = getUserSettings()
+  const effVol = getEffectiveSfxVolume(settings)
+  if (effVol <= 0.001) return
+  if (kind === 'tick' && !settings.turnTickSound) return
   const ac = getCtx()
   if (!ac) return
   try {
+    const mg = getMasterGain(ac)
+    if (mg) mg.gain.setValueAtTime(effVol, ac.currentTime)
     switch (kind) {
       case 'play':
         tone(ac, { freq: 340, endFreq: 580, type: 'triangle', dur: 0.09, gain: 0.08 })

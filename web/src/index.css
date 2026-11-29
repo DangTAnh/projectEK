@@ -271,7 +271,8 @@ input:focus {
   background: var(--surface-2);
   border: 1px solid var(--line-strong);
 }
-.home-debug-link {
+.home-debug-link,
+.home-settings-btn {
   display: inline-flex; align-items: center; gap: 5px;
   padding: 4px 12px; border-radius: 999px;
   font-size: 12px; font-weight: 800; letter-spacing: 0.3px;
@@ -280,7 +281,8 @@ input:focus {
   border: 1px solid var(--line-strong);
   transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.14s ease;
 }
-.home-debug-link:hover {
+.home-debug-link:hover,
+.home-settings-btn:hover {
   background: var(--surface-3);
   border-color: var(--brand);
   color: var(--text);
@@ -425,6 +427,17 @@ input:focus {
   position: relative; z-index: 1;
   overflow: hidden;
   background: var(--bg);
+}
+.room.compact-hand {
+  --card-w: 136px;
+  --card-h: 190px;
+}
+.room.vfx-off .hand-card .card,
+.room.vfx-off .midfield .card {
+  animation: none;
+}
+.room.vfx-off .player-chip.turn .seat-cat-perch {
+  animation: none;
 }
 .room.loading {
   text-align: center; margin-top: 20vh; color: var(--muted);
@@ -2452,6 +2465,10 @@ button.leave:hover:not(:disabled) {
   .zoom-meta { padding-right: 0; width: 100%; }
   .handout-img { width: 110px; }
   kbd { display: none; }
+  .room.compact-hand {
+    --card-w: 78px;
+    --card-h: 110px;
+  }
 }
 
 @media (max-width: 520px) {

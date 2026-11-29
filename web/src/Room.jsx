@@ -18,6 +18,7 @@ import EpicCardOverlay, {
 } from './components/EpicCardOverlay.jsx'
 import RealIcon from './components/RealIcon.jsx'
 import CatCustomizerModal from './components/CatCustomizerModal.jsx'
+import UserSettingsModal from './components/UserSettingsModal.jsx'
 import { loadSavedAvatar, saveAvatar } from './utils/catAvatar.js'
 import CardSlamHand from './components/CardSlamHand.jsx'
 import CardTransferFx, { getTransferDuration } from './components/CardTransferFx.jsx'
@@ -35,6 +36,7 @@ import {
 } from './utils/cardCatalog.js'
 import { isMuted, playSfx, setMuted, warmUpSfx } from './utils/sfx.js'
 import { playCardVoice, playVoice, preloadVoices, stopVoice, warmUpVoice } from './utils/voice.js'
+import { getUserSettings, subscribeUserSettings } from './utils/userSettings.js'
 
 const TERMINAL_CLOSE_CODES = new Set([4001, 4401, 4403, 4404])
 const MAX_RETRIES = 20
@@ -113,6 +115,14 @@ function UiSvg({ name, size = 16 }) {
         <path d="M3 17h5" />
         <path d="M18 6v12" />
         <path d="m15 15 3 3 3-3" />
+      </svg>
+    )
+  }
+  if (name === 'settings') {
+  return (
+      <svg {...props}>
+        <circle cx="12" cy="12" r="3" />
+        <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.79 1 1.44 1.07H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z" />
       </svg>
     )
   }
@@ -201,7 +211,9 @@ export default function Room({ code }) {
   const [godcatNow, setGodcatNow] = useState(false)
   const [endedDismissed, setEndedDismissed] = useState(false)
   const [mobileLogOpen, setMobileLogOpen] = useState(false)
-  const [logCollapsed, setLogCollapsed] = useState(false)
+  const [userPrefs, setUserPrefs] = useState(() => getUserSettings())
+  const [userSettingsOpen, setUserSettingsOpen] = useState(false)
+  const [logCollapsed, setLogCollapsed] = useState(() => !getUserSettings().showPlayLog)
   const [catModalOpen, setCatModalOpen] = useState(false)
   const [myAvatar, setMyAvatar] = useState(() => loadSavedAvatar(
     (new URLSearchParams(location.search).get('name') || store.get('ek_name')).trim(),
@@ -217,6 +229,44 @@ export default function Room({ code }) {
   const [loadProgress, setLoadProgress] = useState({ loaded: 0, total: 0, done: false })
   const [muted, setMutedState] = useState(() => isMuted())
   const [viewportW, setViewportW] = useState(() => (typeof window !== 'undefined' ? window.innerWidth : 1280))
+
+  const userPrefsRef = useRef(userPrefs)
+  const prevShowLogRef = useRef(userPrefs.showPlayLog)
+
+  useEffect(() => subscribeUserSettings((next) => {
+    userPrefsRef.current = next
+    setUserPrefs(next)
+    setMutedState(Boolean(next.muted))
+    if (prevShowLogRef.current !== next.showPlayLog) {
+      prevShowLogRef.current = next.showPlayLog
+      setLogCollapsed(!next.showPlayLog)
+    }
+    if (!next.cutscenes) {
+      actionQueueRef.current = []
+      clearTimeout(actionTimerRef.current)
+      setActionFx(null)
+      clearTimeout(epicTimerRef.current)
+      setEpicFx(null)
+    }
+    if (!next.boomEffects) {
+      clearTimeout(boomTimerRef.current)
+      setBoom(null)
+    }
+    if (!next.screenShake) {
+      clearTimeout(shakeTimerRef.current)
+      setShake(false)
+    }
+    if (!next.cardAnimations) {
+      clearTimeout(transferTimerRef.current)
+      setTransferFx(null)
+      clearTimeout(slamTimerRef.current)
+      setSlam(null)
+    }
+    if (!next.showTurnBanner) {
+      clearTimeout(turnBannerTimerRef.current)
+      setTurnBanner(null)
+    }
+  }), [])
 
   const seenSeqRef = useRef(null)
   const seenLogRef = useRef(null)
@@ -457,18 +507,22 @@ export default function Room({ code }) {
           let voicePlayedThisFrame = false
           if (triggeredBoom) {
             const { who, variant } = triggeredBoom
-            setBoom({ who, variant, key: Date.now() })
+            if (userPrefsRef.current.boomEffects) {
+              setBoom({ who, variant, key: Date.now() })
+              clearTimeout(boomTimerRef.current)
+              boomTimerRef.current = setTimeout(() => setBoom(null), variant === 'exploding' ? 2150 : 2450)
+            }
             playSfx(variant === 'imploding' ? 'implode' : variant === 'devilcat' ? 'hellfire' : 'boom')
             playVoice(
               variant === 'imploding' ? 'implodingkitten' : variant === 'devilcat' ? 'devilcat' : 'explodingkitten',
               { priority: 3 },
             )
             voicePlayedThisFrame = true
-            clearTimeout(boomTimerRef.current)
-            boomTimerRef.current = setTimeout(() => setBoom(null), variant === 'exploding' ? 2150 : 2450)
-            setShake(true)
-            clearTimeout(shakeTimerRef.current)
-            shakeTimerRef.current = setTimeout(() => setShake(false), 650)
+            if (userPrefsRef.current.screenShake) {
+              setShake(true)
+              clearTimeout(shakeTimerRef.current)
+              shakeTimerRef.current = setTimeout(() => setShake(false), 650)
+            }
           }
 
           const nextIsSpectator = !!nextView.you?.spectator
@@ -504,14 +558,16 @@ export default function Room({ code }) {
             const turnChanged = prevTurnKeyRef.current !== null && prevTurnKeyRef.current !== nextTurnKey
             if (enteredPlaying || turnChanged) {
               const isMine = !nextIsSpectator && nextTurn === name && !!nextView.you?.alive
-              setTurnBanner({
-                key: `${nextTurnKey}:${Date.now()}`,
-                actor: nextTurn,
-                isMine,
-                turnsLeft: nextTurnsLeft,
-              })
-              clearTimeout(turnBannerTimerRef.current)
-              turnBannerTimerRef.current = setTimeout(() => setTurnBanner(null), 1550)
+              if (userPrefsRef.current.showTurnBanner) {
+                setTurnBanner({
+                  key: `${nextTurnKey}:${Date.now()}`,
+                  actor: nextTurn,
+                  isMine,
+                  turnsLeft: nextTurnsLeft,
+                })
+                clearTimeout(turnBannerTimerRef.current)
+                turnBannerTimerRef.current = setTimeout(() => setTurnBanner(null), 1550)
+              }
               if (isMine) {
                 playSfx('turn')
                 shouldPlayYourTurn = true
@@ -598,9 +654,11 @@ export default function Room({ code }) {
               .sort((a, b) => b.length - a.length)
               .find((pn) => newestLine === pn || newestLine.startsWith(`${pn} `) || newestLine.startsWith(`${pn}:`))
             const isMineSlam = matchedActor ? matchedActor === name : recentLocal
-            setSlam({ key: Date.now(), isMine: isMineSlam, cardType: nextTop.type })
-            clearTimeout(slamTimerRef.current)
-            slamTimerRef.current = setTimeout(() => setSlam(null), 720)
+            if (userPrefsRef.current.cardAnimations) {
+              setSlam({ key: Date.now(), isMine: isMineSlam, cardType: nextTop.type })
+              clearTimeout(slamTimerRef.current)
+              slamTimerRef.current = setTimeout(() => setSlam(null), 720)
+            }
 
             const wasWastedBlind = /đánh trượt trúng|tự đánh nhầm/.test(newestLine)
             if (
@@ -743,14 +801,14 @@ export default function Room({ code }) {
                     actor: ev.actor,
                   }
                 }
-                if (nextTransfer) {
+                if (nextTransfer && userPrefsRef.current.cardAnimations) {
                   setTransferFx(nextTransfer)
                   clearTimeout(transferTimerRef.current)
                   transferTimerRef.current = setTimeout(() => setTransferFx(null), getTransferDuration(nextTransfer))
                 }
               }
 
-              if (newActions.length > 0) {
+              if (newActions.length > 0 && userPrefsRef.current.cutscenes) {
                 const capped = newActions.slice(-2)
                 actionQueueRef.current = [...capped.slice(1)]
                 const playAction = (ev) => {
@@ -769,12 +827,16 @@ export default function Room({ code }) {
               }
 
               if (latestEpic) {
-                setEpicFx({ key: `${latestEpic.seq}-${Date.now()}`, ...latestEpic })
-                clearTimeout(epicTimerRef.current)
-                epicTimerRef.current = setTimeout(() => setEpicFx(null), getEpicDuration(latestEpic.card_type))
-                setShake(true)
-                clearTimeout(shakeTimerRef.current)
-                shakeTimerRef.current = setTimeout(() => setShake(false), 600)
+                if (userPrefsRef.current.cutscenes) {
+                  setEpicFx({ key: `${latestEpic.seq}-${Date.now()}`, ...latestEpic })
+                  clearTimeout(epicTimerRef.current)
+                  epicTimerRef.current = setTimeout(() => setEpicFx(null), getEpicDuration(latestEpic.card_type))
+                }
+                if (userPrefsRef.current.screenShake) {
+                  setShake(true)
+                  clearTimeout(shakeTimerRef.current)
+                  shakeTimerRef.current = setTimeout(() => setShake(false), 600)
+                }
                 playSfx(epicSfxForCard(latestEpic.card_type))
               }
             }
@@ -934,9 +996,11 @@ export default function Room({ code }) {
     if (!rev || !prev) return undefined
     if (rev.some((c) => !prev.includes(c.id)
       && (c.type === 'explodingkitten' || c.type === 'implodingkitten'))) {
-      setShake(true)
-      clearTimeout(shakeTimerRef.current)
-      shakeTimerRef.current = setTimeout(() => setShake(false), 600)
+      if (userPrefsRef.current.screenShake) {
+        setShake(true)
+        clearTimeout(shakeTimerRef.current)
+        shakeTimerRef.current = setTimeout(() => setShake(false), 600)
+      }
       return undefined
     }
     return undefined
@@ -1130,6 +1194,13 @@ export default function Room({ code }) {
   const displayedHand = useMemo(() => {
     const raw = me?.hand || []
     if (!raw.length) return raw
+    if (userPrefs.autoSortHand) {
+      return [...raw].sort((a, b) => (
+        a.type.localeCompare(b.type)
+        || (Number(a.variant ?? 0) - Number(b.variant ?? 0))
+        || String(a.id).localeCompare(String(b.id))
+      ))
+    }
     const byId = new Map(raw.map((c) => [c.id, c]))
     const ordered = []
     for (const id of handOrder) {
@@ -1141,7 +1212,7 @@ export default function Room({ code }) {
     }
     for (const c of byId.values()) ordered.push(c)
     return ordered
-  }, [me?.hand, handOrder])
+  }, [me?.hand, handOrder, userPrefs.autoSortHand])
 
   const selectedCardList = useMemo(
     () => activeHand.filter((c) => selected.includes(c.id)),
@@ -1499,7 +1570,7 @@ export default function Room({ code }) {
   }
 
   function tilt(e) {
-    if (viewportW <= 900 || drag || !me?.alive) return
+    if (!userPrefsRef.current.cardTilt || viewportW <= 900 || drag || !me?.alive) return
     const el = e.currentTarget.querySelector('.card')
     if (!el) return
     const r = e.currentTarget.getBoundingClientRect()
@@ -1514,7 +1585,7 @@ export default function Room({ code }) {
 
   // Tính overlap linh hoạt theo kích thước thẻ & viewport (khớp --card-w)
   const isMobile = viewportW <= 900
-  const cardWidthPx = isMobile ? 92 : 164
+  const cardWidthPx = userPrefs.compactHand ? (isMobile ? 78 : 136) : (isMobile ? 92 : 164)
   const handCountForLayout = me.blind ? blindCards.length : displayedHand.length
   const maxHandSpan = Math.max(260, viewportW - (isMobile ? 24 : 96))
   let overlapPx = isMobile ? -12 : -24
@@ -1546,7 +1617,7 @@ export default function Room({ code }) {
   const isDeadLocked = !me.alive && !hasDeadAnytime
 
   return (
-    <div className={`room ${shake ? 'shake' : ''}`}>
+    <div className={`room ${shake ? 'shake' : ''} ${userPrefs.compactHand ? 'compact-hand' : ''} ${userPrefs.vfxMode === 'off' ? 'vfx-off' : ''}`}>
       <header className="topbar">
         <div className="room-code-group">
           <button
@@ -1618,6 +1689,15 @@ export default function Room({ code }) {
             onClick={toggleMute}
           >
             <UiSvg name={muted ? 'sound-off' : 'sound-on'} size={16} />
+          </button>
+          <button
+            type="button"
+            className={`icon-btn ${userSettingsOpen ? 'active' : ''}`}
+            aria-label="Cài đặt"
+            title="Cài đặt âm thanh, giọng đọc & hiệu ứng"
+            onClick={() => setUserSettingsOpen(true)}
+          >
+            <UiSvg name="settings" size={16} />
           </button>
           {view.phase !== 'lobby' && view.phase !== 'loading' && (
             <>
@@ -2361,6 +2441,11 @@ export default function Room({ code }) {
           }}
         />
       )}
+
+      <UserSettingsModal
+        open={userSettingsOpen}
+        onClose={() => setUserSettingsOpen(false)}
+      />
     </div>
   )
 }

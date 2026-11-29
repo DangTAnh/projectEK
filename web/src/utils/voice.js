@@ -1,8 +1,8 @@
 // voice.js: low-latency, non-overlapping voice-over playback (Web Audio API + HTMLAudio fallback)
-import { isMuted, onMuteChange } from './sfx.js'
+import { getEffectiveVoiceVolume, subscribeUserSettings } from './userSettings.js'
 import { VOICE_ASSET_VERSION, VOICE_FILES, voiceCueForCard } from './voiceManifest.js'
 
-const DEFAULT_VOLUME = 0.88
+const DEFAULT_VOLUME = 1
 const DEDUPE_WINDOW_MS = 250
 const PRIORITY_PROTECT_MS = 350
 
@@ -31,10 +31,15 @@ let pendingPriority = 0
 let pendingScheduledAt = 0
 
 let lastTriggered = { cue: '', at: 0 }
+let activeBaseVolume = DEFAULT_VOLUME
 
 function clampVolume(v) {
   const n = typeof v === 'number' && Number.isFinite(v) ? v : DEFAULT_VOLUME
   return Math.max(0, Math.min(1, n))
+}
+
+function resolvedVoiceVolume(baseVolume = DEFAULT_VOLUME) {
+  return clampVolume(baseVolume) * getEffectiveVoiceVolume()
 }
 
 function getAudioContext() {
@@ -107,7 +112,7 @@ export function stopVoice() {
 }
 
 export function warmUpVoice() {
-  if (isMuted()) return
+  if (getEffectiveVoiceVolume() <= 0.001) return
   getAudioContext()
 }
 
@@ -157,8 +162,9 @@ function loadCueBuffer(cue, ac) {
   return promise
 }
 
-function playWebAudioBuffer(ac, buffer, volume, token) {
-  if (token !== playToken || isMuted()) return
+function playWebAudioBuffer(ac, buffer, baseVolume, token) {
+  const eff = resolvedVoiceVolume(baseVolume)
+  if (token !== playToken || eff <= 0.001) return
   try {
     if (ac.state === 'suspended') {
       ac.resume().catch(() => {})
@@ -166,12 +172,13 @@ function playWebAudioBuffer(ac, buffer, volume, token) {
     const src = ac.createBufferSource()
     src.buffer = buffer
     const gain = ac.createGain()
-    gain.gain.setValueAtTime(clampVolume(volume), ac.currentTime)
+    gain.gain.setValueAtTime(eff, ac.currentTime)
     src.connect(gain)
     gain.connect(ac.destination)
 
     activeSource = src
     activeGain = gain
+    activeBaseVolume = clampVolume(baseVolume)
     isLoadingActive = false
 
     src.onended = () => {
@@ -192,8 +199,9 @@ function playWebAudioBuffer(ac, buffer, volume, token) {
   }
 }
 
-function playHtmlAudioFallback(url, volume, token) {
-  if (token !== playToken || isMuted() || typeof Audio === 'undefined') {
+function playHtmlAudioFallback(url, baseVolume, token) {
+  const eff = resolvedVoiceVolume(baseVolume)
+  if (token !== playToken || eff <= 0.001 || typeof Audio === 'undefined') {
     if (token === playToken) {
       isLoadingActive = false
     }
@@ -201,8 +209,9 @@ function playHtmlAudioFallback(url, volume, token) {
   }
   try {
     const audio = new Audio(url)
-    audio.volume = clampVolume(volume)
+    audio.volume = eff
     activeAudioEl = audio
+    activeBaseVolume = clampVolume(baseVolume)
     isLoadingActive = false
 
     const clearIfCurrent = () => {
@@ -239,7 +248,7 @@ function isProtectedByHigherPriority(priority, now, delayMs = 0) {
 }
 
 function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
-  if (isMuted()) return false
+  if (getEffectiveVoiceVolume() <= 0.001) return false
   const url = voiceUrl(cue)
   if (!url) return false
 
@@ -256,6 +265,7 @@ function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
   activeCue = cue
   activePriority = priority
   activeStartedAt = now
+  activeBaseVolume = clampVolume(volume)
   isLoadingActive = true
 
   const ac = failedDecodeCues.has(cue) ? null : getAudioContext()
@@ -266,7 +276,7 @@ function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
       return true
     }
     loadCueBuffer(cue, ac).then((decoded) => {
-      if (token !== playToken || isMuted()) return
+      if (token !== playToken || getEffectiveVoiceVolume() <= 0.001) return
       if (decoded) {
         playWebAudioBuffer(ac, decoded, volume, token)
       } else {
@@ -281,16 +291,17 @@ function startCueNow(cue, { priority = 1, volume = DEFAULT_VOLUME } = {}) {
 }
 
 export function playVoice(cue, opts = {}) {
-  if (isMuted()) return false
+  if (getEffectiveVoiceVolume() <= 0.001) return false
   if (!cue || typeof cue !== 'string' || !VOICE_FILES[cue]) return false
 
   const priority = typeof opts.priority === 'number' ? opts.priority : 1
   const delayMs = typeof opts.delayMs === 'number' && opts.delayMs > 0 ? opts.delayMs : 0
   const volume = clampVolume(opts.volume)
+  const bypassDedupe = Boolean(opts.bypassDedupe)
   const now = Date.now()
 
   // Deduplicate rapid identical triggers
-  if (lastTriggered.cue === cue && (now - lastTriggered.at) < DEDUPE_WINDOW_MS) {
+  if (!bypassDedupe && lastTriggered.cue === cue && (now - lastTriggered.at) < DEDUPE_WINDOW_MS) {
     return false
   }
 
@@ -328,7 +339,7 @@ export function playCardVoice(cardType, variant = null, opts = {}) {
 
 export function preloadVoices(cues) {
   if (typeof window === 'undefined' || !Array.isArray(cues) || cues.length === 0) return
-  if (isMuted()) return
+  if (getEffectiveVoiceVolume() <= 0.001) return
   const ac = getAudioContext()
   for (const cue of cues) {
     if (!cue || !VOICE_FILES[cue]) continue
@@ -339,6 +350,20 @@ export function preloadVoices(cues) {
   }
 }
 
-onMuteChange((muted) => {
-  if (muted) stopVoice()
+subscribeUserSettings((next) => {
+  const eff = resolvedVoiceVolume(activeBaseVolume)
+  if (getEffectiveVoiceVolume(next) <= 0.001 || eff <= 0.001) {
+    stopVoice()
+    return
+  }
+  if (activeGain && audioCtx) {
+    try {
+      activeGain.gain.setValueAtTime(eff, audioCtx.currentTime)
+    } catch { /* ignore */ }
+  }
+  if (activeAudioEl) {
+    try {
+      activeAudioEl.volume = eff
+    } catch { /* ignore */ }
+  }
 })
