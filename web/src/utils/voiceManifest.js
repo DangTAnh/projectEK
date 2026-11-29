@@ -1,6 +1,6 @@
 // voiceManifest.js: manifest for pre-generated Fish Audio drama-3 narrator voice-over MP3 cues (8 variants for your_turn, 3 for others)
 
-export const VOICE_ASSET_VERSION = '5'
+export const VOICE_ASSET_VERSION = '6'
 
 export const VOICE_FILES = {
   // Flow
